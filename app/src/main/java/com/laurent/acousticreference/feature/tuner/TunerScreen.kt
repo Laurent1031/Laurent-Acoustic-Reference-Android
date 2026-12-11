@@ -1,6 +1,7 @@
 package com.laurent.acousticreference.feature.tuner
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,9 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CapsuleShape
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -73,6 +72,7 @@ fun TunerScreen(
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight
+        val availHeight = maxHeight // capture: inner BoxScope lambda cannot see BoxWithConstraintsScope (CI run #4)
         if (landscape) {
             ImmersiveTunerLayout(state = state, viewModel = viewModel, palette = palette)
         } else {
@@ -85,8 +85,8 @@ fun TunerScreen(
                     state = state,
                     viewModel = viewModel,
                     palette = palette,
-                    compact = maxHeight < 660.dp,
-                    availHeightDp = maxHeight.value,
+                    compact = availHeight < 660.dp,
+                    availHeightDp = availHeight.value,
                 )
             }
         }
@@ -227,7 +227,7 @@ private fun DisplayArea(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
                         .padding(6.dp)
-                        .background(palette.clipWarning, CapsuleShape)
+                        .background(palette.clipWarning, RoundedCornerShape(percent = 50))
                         .padding(horizontal = 7.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -315,7 +315,7 @@ private fun NoteRow(
         val chipColor = if (state.noteLocked) palette.ok else palette.accent
         Box {
             LaurentGlassSurface(
-                shape = CapsuleShape,
+                shape = RoundedCornerShape(percent = 50),
                 strength = GlassStrength.Default,
             ) {
                 Text(
@@ -329,7 +329,7 @@ private fun NoteRow(
             Box(
                 modifier = Modifier
                     .matchParentSize()
-                    .border(1.dp, chipColor.copy(alpha = 0.35f), CapsuleShape),
+                    .border(1.dp, chipColor.copy(alpha = 0.35f), RoundedCornerShape(percent = 50)),
             )
         }
     }

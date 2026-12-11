@@ -47,7 +47,7 @@ internal fun LiquidGlassSurface(
     Box(
         modifier = modifier.drawBackdrop(
             backdrop = backdrop,
-            shape = shape,
+            shape = { shape }, // backdrop 1.0.0: shape is () -> Shape (CI run #4)
             effects = {
                 vibrancy()
                 blur(blurPx)

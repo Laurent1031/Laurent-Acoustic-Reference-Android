@@ -22,6 +22,8 @@ android {
         externalNativeBuild {
             cmake {
                 cppFlags += "-std=c++20"
+                // CI run #4: Oboe prefab uses static STL; match it (CXX1212)
+                arguments += "-DANDROID_STL=c++_static"
             }
         }
         ndk {
@@ -65,6 +67,7 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.12.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended") // CI run #4: Icons.Filled/Outlined
     implementation("androidx.navigation:navigation-compose:2.8.5")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     // 整合批（2026-12-10）：多條線以傳遞依賴取得 coroutines（DataStore／

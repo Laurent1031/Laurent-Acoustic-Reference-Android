@@ -617,7 +617,7 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun SettingsCard(content: @Composable ColumnScopeContent) {
+private fun SettingsCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Card(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -628,8 +628,6 @@ private fun SettingsCard(content: @Composable ColumnScopeContent) {
     }
 }
 
-/** ColumnScope 內容別名（避免 Card 內容 lambda 型別標註過長）。 */
-private typealias ColumnScopeContent = androidx.compose.foundation.layout.ColumnScope.() -> Unit
 
 @Composable
 private fun LabelRow(title: String, sub: String?) {
@@ -799,8 +797,8 @@ private fun BackgroundControls(
     onPickImage: () -> Unit,
     onClear: () -> Unit,
 ) {
-    val status = when (state.customBgKind) {
-        "color" -> L10n.t("当前色彩背景") + " " + (state.customBgColor ?: "")
+    val status = when (state.bgKind) {
+        "color" -> L10n.t("当前色彩背景") + " " + state.bgColor
         "image" -> L10n.t("自定义背景已保存")
         else -> L10n.t("尚未设置自定义背景")
     }
@@ -816,7 +814,7 @@ private fun BackgroundControls(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onPickColor) { Text(L10n.t("自选色彩")) }
             OutlinedButton(onClick = onPickImage) { Text(L10n.t("选择图片")) }
-            if (state.customBgKind.isNotEmpty()) {
+            if (state.bgKind.isNotEmpty()) {
                 OutlinedButton(onClick = onClear) { Text(L10n.t("清除背景")) }
             }
         }

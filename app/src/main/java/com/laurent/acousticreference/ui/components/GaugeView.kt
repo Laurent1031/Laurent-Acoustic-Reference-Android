@@ -137,9 +137,10 @@ fun TunerGauge(
                 withTail = false,
             )
         }
-        if (ghostCents != null) {
+        val ghost = ghostCents
+        if (ghost != null) {
             NeedleArmLayer(
-                angleCents = { ghostCents },
+                angleCents = { ghost },
                 armColor = trailColor,
                 armAlpha = { driver.ghostOpacity.doubleValue.toFloat() },
                 armWidth = 2.2f,
@@ -185,8 +186,8 @@ private fun NeedleArmLayer(
             .graphicsLayer {
                 rotationZ = (angleCents() * (GaugeGeometry.MAX_DEG / 50.0)).toFloat()
                 transformOrigin = TransformOrigin(
-                    GaugeGeometry.CX / 320f,
-                    GaugeGeometry.CY / 190f,
+                    (GaugeGeometry.CX / 320.0).toFloat(),
+                    (GaugeGeometry.CY / 190.0).toFloat(),
                 )
                 alpha = armAlpha()
             }

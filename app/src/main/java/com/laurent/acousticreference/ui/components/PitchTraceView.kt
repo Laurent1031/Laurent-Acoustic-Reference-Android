@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CapsuleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -125,7 +124,7 @@ fun PitchTraceView(
                     } else {
                         Color.Black.copy(alpha = 0.05f)
                     },
-                    shape = CapsuleShape,
+                    shape = RoundedCornerShape(percent = 50),
                 )
                 .padding(horizontal = 6.dp, vertical = 1.5.dp),
         )
