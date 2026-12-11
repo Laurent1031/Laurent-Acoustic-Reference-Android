@@ -172,7 +172,7 @@ private fun FallbackGlassSurface(
     val palette = LocalTunerPalette.current
     val topAlpha = strength.tintAlpha + 0.05f
     val bottomAlpha = (strength.tintAlpha - 0.04f).coerceAtLeast(0.03f)
-    val edgeLight = if (palette.isDark) Color.White else Color.White
+    val edgeLight = Color.White
     Box(
         modifier = modifier
             .shadow(elevation = 6.dp, shape = shape, clip = false)

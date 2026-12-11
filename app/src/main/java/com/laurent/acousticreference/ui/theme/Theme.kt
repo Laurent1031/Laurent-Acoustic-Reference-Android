@@ -105,14 +105,16 @@ fun AcousticReferenceTheme(
         ThemePreference.System -> if (systemDark) TunerPalette.Dark else TunerPalette.Light
     }
     val context = LocalContext.current
-    val scheme = when {
+    val scheme = androidx.compose.runtime.remember(preference, systemDark, dynamicColor) {
+        when {
         preference == ThemePreference.Pit -> pitScheme(palette)
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (palette.isDark) dynamicDarkColorScheme(context)
             else dynamicLightColorScheme(context)
         }
-        palette.isDark -> brandDarkScheme(palette)
-        else -> brandLightScheme(palette)
+            palette.isDark -> brandDarkScheme(palette)
+            else -> brandLightScheme(palette)
+        }
     }
     CompositionLocalProvider(LocalTunerPalette provides palette) {
         MaterialTheme(

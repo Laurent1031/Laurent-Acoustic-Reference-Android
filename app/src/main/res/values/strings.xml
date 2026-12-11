@@ -1,4 +1,6 @@
 <resources>
     <!-- 草稿佔位：app_name 與主題於定稿階段補齊（Material 3 / Material You）。 -->
     <string name="app_name">LAURENT · Acoustic Reference</string>
+    <string name="shortcut_tuner">調音</string>
+    <string name="shortcut_metronome">節拍器</string>
 </resources>

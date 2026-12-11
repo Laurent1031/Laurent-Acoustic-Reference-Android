@@ -35,6 +35,9 @@ object ClickSynth {
 
     /** 渲染全部 5 音色 × 3 等級 × 細分旗標 = 30 個立體聲緩衝。 */
     fun renderAll(sampleRate: Double): Map<ClickKey, StereoClickBuffer> {
+        require(sampleRate.isFinite() && sampleRate in 8000.0..192000.0) {
+            "sampleRate out of range: $sampleRate"
+        }
         val rng = SplitMix64(0x9E3779B97F4A7C15uL)
         val out = HashMap<ClickKey, StereoClickBuffer>()
         for (timbre in MetronomeTimbre.entries) {

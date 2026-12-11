@@ -97,6 +97,7 @@ class TunerViewModel(
                     isInTune = false,
                     clipWarning = false,
                     ghostCents = null,
+                    noSignal = false,
                 )
             }
             return
@@ -125,7 +126,7 @@ class TunerViewModel(
 
     private fun onReading(reading: PitchReading?) {
         val current = _uiState.value
-        if (reading == null) return
+        if (reading == null || !current.micActive) return // 停麥後遲到幀不復活讀數。
         val freq = reading.frequency
         val targetMidi = reading.targetMidi
         val hasSignal = freq != null && targetMidi != null && reading.strobe.hasSignal
@@ -187,7 +188,7 @@ class TunerViewModel(
             centsText = if (hasSignal) formatCents(reading.cents) else current.centsText,
             displayCents = if (hasSignal) reading.cents else current.displayCents,
             frequencyText = if (hasSignal) {
-                String.format("%.1f Hz", freq)
+                String.format(java.util.Locale.US, "%.1f Hz", freq)
             } else if (noSignal) {
                 "—"
             } else {
@@ -207,8 +208,9 @@ class TunerViewModel(
 
     /** 音分文字：一位小數（四捨六入五成雙與 iOS String(format:) 的銀行家捨入一致性未核，見產出說明）。 */
     private fun formatCents(cents: Double): String {
-        val rounded = round(cents * 10) / 10
-        val body = String.format("%.1f", rounded)
+        val r = round(cents * 10) / 10
+        val rounded = if (r == 0.0) 0.0 else r // 避免 -0.0
+        val body = String.format(java.util.Locale.US, "%.1f", rounded)
         return (if (rounded > 0) "+$body" else body) + " ¢"
     }
 

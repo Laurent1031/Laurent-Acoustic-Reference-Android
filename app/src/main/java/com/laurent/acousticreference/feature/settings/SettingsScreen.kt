@@ -85,6 +85,7 @@ fun SettingsScreen(
     val currentIcon by viewModel.currentIcon.collectAsState()
     val iconError by viewModel.iconSwitchError.collectAsState()
     val bgImageError by viewModel.backgroundImageError.collectAsState()
+    val exportError by viewModel.exportError.collectAsState()
 
     // 語言真源在 AppState；UI 層單向同步進 L10n 服務（與 iOS ContentView onChange 同構）。
     LaunchedEffect(state.language) { L10n.updateLanguage(state.language) }
@@ -202,7 +203,7 @@ fun SettingsScreen(
                     PickerRow(
                         title = L10n.t("纯律主音"),
                         sub = null,
-                        valueLabel = NOTE_NAMES_PC[state.tunerSettings.justTonicPc],
+                        valueLabel = NOTE_NAMES_PC[((state.tunerSettings.justTonicPc % 12) + 12) % 12],
                         onClick = { openSheet = SheetKind.JUST_TONIC },
                     )
                 }
@@ -571,6 +572,18 @@ fun SettingsScreen(
         )
     }
 
+    if (exportError) {
+        AlertDialog(
+            onDismissRequest = { viewModel.clearExportError() },
+            text = { Text(L10n.t("备份导出失败，请重新选择保存位置")) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.clearExportError() }) {
+                    Text(L10n.t("关闭"))
+                }
+            },
+        )
+    }
+
     if (bgImageError) {
         AlertDialog(
             onDismissRequest = { viewModel.clearBackgroundImageError() },
@@ -729,8 +742,8 @@ private fun A4StepperRow(
 /** 玻璃不透明度：草稿值即時顯示、放手才落盤（避免拖動中高頻寫 DataStore）。 */
 @Composable
 private fun GlassOpacityRow(value: Int, onCommit: (Int) -> Unit) {
-    var draft by remember(value) { mutableFloatStateOf(value.toFloat()) }
-    LaunchedEffect(value) { draft = value.toFloat() }
+    var draft by remember(value) { mutableFloatStateOf(value.coerceIn(8, 96).toFloat()) }
+    LaunchedEffect(value) { draft = value.coerceIn(8, 96).toFloat() }
     Column {
         ListItem(
             headlineContent = { Text(L10n.t("玻璃不透明度")) },
@@ -768,8 +781,8 @@ private fun GlassOpacityRow(value: Int, onCommit: (Int) -> Unit) {
 /** 藍牙補償：0–300 ms、步進 10（比照 iOS 滑桿草稿＋放手提交）。 */
 @Composable
 private fun BluetoothCompRow(valueMs: Int, onCommit: (Int) -> Unit) {
-    var draft by remember(valueMs) { mutableFloatStateOf(valueMs.toFloat()) }
-    LaunchedEffect(valueMs) { draft = valueMs.toFloat() }
+    var draft by remember(valueMs) { mutableFloatStateOf(valueMs.coerceIn(0, 300).toFloat()) }
+    LaunchedEffect(valueMs) { draft = valueMs.coerceIn(0, 300).toFloat() }
     Row(
         modifier = Modifier
             .fillMaxWidth()

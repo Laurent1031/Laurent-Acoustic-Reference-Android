@@ -177,11 +177,14 @@ object BackupImporter {
 
         // 自訂樂器先行（收藏／主樂器解析依賴它，與 iOS makePlan 同序）。
         var importedCustoms: List<Instrument> = emptyList()
-        if (profile != null && profile.has("customInstruments") && !profile.isNull("customInstruments")) {
-            importedCustoms = mapCustomInstruments(profile.optJSONArray("customInstruments"), b)
+        // 型別非陣列時不賦值：保留現行自訂樂器，不因型別漂移整段清空。
+        profile?.optJSONArray("customInstruments")?.let { raw ->
+            importedCustoms = mapCustomInstruments(raw, b)
             b.customInstruments = importedCustoms
         }
-        if (profile != null) mapProfile(profile, builtinCatalogIds, b)
+        // 收藏／主樂器解析含匯入的自訂樂器，不只內建目錄。
+        val resolvableIds = builtinCatalogIds + importedCustoms.map { it.id }
+        if (profile != null) mapProfile(profile, resolvableIds, b)
         if (settings != null) mapSettings(settings, b)
 
         val unmapped = sortedSetOf<String>()
@@ -388,7 +391,8 @@ object BackupImporter {
             val minF = dict?.optDoubleOrNull("minF")
             val maxF = dict?.optDoubleOrNull("maxF")
             if (dict == null || id == null || name == null || minF == null || maxF == null ||
-                maxF <= minF || !seen.add(id)
+                !minF.isFinite() || !maxF.isFinite() ||
+                maxOf(20.0, minF) >= minOf(20000.0, maxF) || !seen.add(id)
             ) {
                 skipped += 1
                 continue
@@ -407,7 +411,7 @@ object BackupImporter {
                         ?: "1 = ${NOTE_NAMES[pc]}",
                     transposition = trans,
                     minFrequency = maxOf(20.0, minF),
-                    maxFrequency = maxF,
+                    maxFrequency = minOf(20000.0, maxF),
                     refTargets = null, stringNotes = null,
                     isGuzheng = false, isCustom = true,
                 )
@@ -498,6 +502,8 @@ object BackupImporter {
         if (comma < 0) return null
         val header = string.substring(0, comma)
         if (!header.contains(";base64")) return null
+        // 解碼前以長度估算大小，超 12MB 直接跳過防 OOM。
+        if ((string.length - comma - 1) * 3L / 4 > 12L * 1024 * 1024) return null
         return try {
             Base64.decode(string.substring(comma + 1), Base64.DEFAULT)
         } catch (e: Exception) {

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App Shortcuts（安卓專屬）：長按圖標直達調音／節拍器。 -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="tuner"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/shortcut_tuner"
+        android:shortcutLongLabel="@string/shortcut_tuner">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.laurent.acousticreference"
+            android:targetClass="com.laurent.acousticreference.app.MainActivity">
+            <extra android:name="route" android:value="tuner" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="metronome"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/shortcut_metronome"
+        android:shortcutLongLabel="@string/shortcut_metronome">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.laurent.acousticreference"
+            android:targetClass="com.laurent.acousticreference.app.MainActivity">
+            <extra android:name="route" android:value="metronome" />
+        </intent>
+        <categories android:name="android.shortcut.conversation" />
+    </shortcut>
+</shortcuts>

@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -217,8 +220,11 @@ private fun InstrumentRow(
     // 收藏星爆裂回饋的安卓等價：加入收藏時星形彈跳一次
     // （母本 burstStar 的平台對應，§3.3 高級感判準 6）。
     val starScale = remember { Animatable(1f) }
+    var prevFavorite by remember { mutableStateOf(isFavorite) }
     LaunchedEffect(isFavorite) {
-        if (isFavorite) {
+        val becameFavorite = isFavorite && !prevFavorite
+        prevFavorite = isFavorite
+        if (becameFavorite) {
             starScale.snapTo(0.6f)
             starScale.animateTo(1.28f, spring(dampingRatio = 0.45f, stiffness = 420f))
             starScale.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 300f))
@@ -289,6 +295,8 @@ private fun CustomInstrumentForm(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .imePadding()
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -52,6 +53,9 @@ class SettingsRepository(
     private val corruptBackupDir = filesDir
 
     private val writeMutex = Mutex()
+    // 落盤序號：舊快照不得後寫覆蓋新快照（協程搶鎖順序與 update 順序無關）。
+    private val persistSeq = java.util.concurrent.atomic.AtomicLong(0)
+    private var lastWrittenSeq = 0L
 
     @Volatile
     private var lastPersistedJson: String? = null
@@ -90,8 +94,12 @@ class SettingsRepository(
      * 解碼（損壞走備份＋預設）→ 健全化與一次性遷移 → 落點收斂 TUNER → 回存。
      */
     private fun loadInitial(): AppState {
-        val json = runBlocking(Dispatchers.IO) {
-            dataStore.data.first()[KEY_STATE_JSON]
+        val json = try {
+            runBlocking(Dispatchers.IO) {
+                dataStore.data.first()[KEY_STATE_JSON]
+            }
+        } catch (e: Exception) {
+            null // DataStore 損壞不崩啟動，退預設（損壞證據由 decode 路徑備份）。
         }
         var snapshot = if (json != null) {
             StateJson.decode(json) ?: run {
@@ -129,16 +137,20 @@ class SettingsRepository(
             customInstruments = sanitizedCustomInstruments(snapshot.customInstruments)
         )
         if (!instruments.isDegraded) {
-            var favorites = s.favoriteInstrumentIds.filter { instrument(it) != null }
-            if (favorites.isEmpty()) {
-                favorites = listOf("alto_sax", "piano", "violin").filter { instrument(it) != null }
+            // 查快照自身的自訂清單：init 期 _state 尚未賦值，經 instrument() 讀它會崩。
+            val known = { id: String ->
+                s.customInstruments.any { it.id == id } || instruments.builtin(id) != null
             }
-            val selected = if (instrument(s.selectedInstrumentId) != null) {
+            var favorites = s.favoriteInstrumentIds.filter { known(it) }
+            if (favorites.isEmpty()) {
+                favorites = listOf("alto_sax", "piano", "violin").filter { known(it) }
+            }
+            val selected = if (known(s.selectedInstrumentId)) {
                 s.selectedInstrumentId
             } else {
                 instruments.builtins().firstOrNull()?.id ?: s.selectedInstrumentId
             }
-            val primary = if (instrument(s.primaryInstrumentId) != null) {
+            val primary = if (known(s.primaryInstrumentId)) {
                 s.primaryInstrumentId
             } else {
                 selected
@@ -169,7 +181,9 @@ class SettingsRepository(
     private fun sanitizedCustomInstruments(list: List<Instrument>): List<Instrument> {
         val seen = HashSet<String>()
         return list.filter { inst ->
-            inst.id.isNotEmpty() && inst.maxFrequency > inst.minFrequency &&
+            inst.id.isNotEmpty() && inst.minFrequency.isFinite() &&
+                inst.maxFrequency.isFinite() && inst.minFrequency > 0 &&
+                inst.maxFrequency > inst.minFrequency &&
                 seen.add(inst.id)
         }
     }
@@ -188,13 +202,20 @@ class SettingsRepository(
     }
 
     private fun persist(snapshot: AppState) {
+        val seq = persistSeq.incrementAndGet()
         scope.launch(Dispatchers.IO) {
             writeMutex.withLock {
-                val json = StateJson.encode(snapshot)
+                if (seq <= lastWrittenSeq) return@withLock // 已有更新快照落盤，丟棄舊寫。
+                val json = try {
+                    StateJson.encode(snapshot)
+                } catch (e: Exception) {
+                    return@withLock
+                }
                 if (json != lastPersistedJson) {
                     try {
                         dataStore.edit { it[KEY_STATE_JSON] = json }
                         lastPersistedJson = json
+                        lastWrittenSeq = seq
                     } catch (e: Exception) {
                         // 寫入失敗保留 lastPersistedJson 舊值，下次變更自動重試同一內容。
                     }
@@ -215,8 +236,11 @@ class SettingsRepository(
                     if (data != null) {
                         val tmp = File(filesDir, "custom-bg.bin.tmp")
                         tmp.writeBytes(data)
-                        tmp.renameTo(customBgFile)
-                        lastBgDataWritten = data
+                        if (tmp.renameTo(customBgFile)) {
+                            lastBgDataWritten = data
+                        } else {
+                            tmp.delete()
+                        }
                     } else {
                         customBgFile.delete()
                         if (!customBgFile.exists()) lastBgDataWritten = null
@@ -253,7 +277,7 @@ class SettingsRepository(
     /** 選樂器入口（母本 selectInstrument）：設定選中 id 並發脈衝（含同名重選）。 */
     fun selectInstrument(id: String) {
         update { it.copy(selectedInstrumentId = id) }
-        _selectionPulse.value += 1
+        _selectionPulse.update { it + 1 }
     }
 
     /** 設定預設啟動主樂器：寫入 primary、即選中該樂器、未收藏則插入收藏首位。 */

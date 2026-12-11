@@ -29,9 +29,9 @@ object InstrumentCatalog {
     )
 
     /** 須在任何讀取前呼叫一次（Application 或樂器庫入口）；重複呼叫無副作用。 */
+    @Synchronized
     fun load(context: Context) {
         if (attempted) return
-        attempted = true
         loaded = try {
             val raw = context.assets.open("instruments.json")
                 .bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -39,6 +39,8 @@ object InstrumentCatalog {
         } catch (e: Exception) {
             null
         }
+        // 成功才立旗標：失敗允許下次重試，不永久降級。
+        if (loaded != null) attempted = true
     }
 
     /** 目錄是否處於保險絲降級態（資源載入失敗、僅剩兜底樂器）。 */

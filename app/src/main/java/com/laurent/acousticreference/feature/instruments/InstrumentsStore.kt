@@ -236,17 +236,20 @@ class InstrumentsStore(
         val restored = decode(json) ?: InstrumentsState()
         var s = restored
         if (!InstrumentCatalog.isDegraded) {
-            var favorites = s.favoriteIds.filter { instrument(it) != null }
-            if (favorites.isEmpty()) {
-                favorites = InstrumentsState.DEFAULT_FAVORITES
-                    .filter { instrument(it) != null }
+            // 查剛解碼的 s.customInstruments：instrument() 查舊 _state，首次恢復會誤刪自訂收藏。
+            val known = { id: String ->
+                s.customInstruments.any { it.id == id } || InstrumentCatalog.builtin(id) != null
             }
-            val selected = if (instrument(s.selectedInstrumentId) != null) {
+            var favorites = s.favoriteIds.filter { known(it) }
+            if (favorites.isEmpty()) {
+                favorites = InstrumentsState.DEFAULT_FAVORITES.filter { known(it) }
+            }
+            val selected = if (known(s.selectedInstrumentId)) {
                 s.selectedInstrumentId
             } else {
                 InstrumentCatalog.builtins[0].id
             }
-            val primary = if (instrument(s.primaryInstrumentId) != null) {
+            val primary = if (known(s.primaryInstrumentId)) {
                 s.primaryInstrumentId
             } else {
                 selected

@@ -48,12 +48,14 @@ class FakePitchSource(
 
     private var job: Job? = null
 
+    @Synchronized
     override fun start() {
         if (job?.isActive == true) return
         isRunning = true
         job = scope.launch { run() }
     }
 
+    @Synchronized
     override fun stop() {
         job?.cancel()
         job = null

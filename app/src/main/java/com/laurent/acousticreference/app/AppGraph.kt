@@ -11,6 +11,7 @@ import com.laurent.acousticreference.audio.SharedAudioEngine
 import com.laurent.acousticreference.audio.TunerAudioEngine
 import com.laurent.acousticreference.data.AppState
 import com.laurent.acousticreference.data.CatalogInstrumentProvider
+import com.laurent.acousticreference.data.L10n
 import com.laurent.acousticreference.data.SettingsRepository
 import com.laurent.acousticreference.data.TunerSettings
 import com.laurent.acousticreference.data.toDataInstrument
@@ -31,6 +32,8 @@ import com.laurent.acousticreference.platform.DeviceProfileRepository
 import com.laurent.acousticreference.platform.ResolvedProfile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -118,6 +121,15 @@ class AppGraph(
         InstrumentCatalog.load(appContext)
 
         repository = SettingsRepository(appContext, scope, CatalogInstrumentProvider)
+        // i18n 接線：初始化本地化服務並與 Repository 語言單向同步。
+        L10n.init(appContext)
+        L10n.updateLanguage(repository.state.value.language)
+        scope.launch {
+            repository.state
+                .map { it.language }
+                .distinctUntilChanged()
+                .collect { L10n.updateLanguage(it) }
+        }
 
         sharedEngine = SharedAudioEngine(TunerAudioEngine(appContext))
         sharedEngine.tuningParamsProvider = {
@@ -231,7 +243,9 @@ class AppGraph(
         scope.launch {
             repository.state.collect { state ->
                 val featureSettings = state.metronomeSettings.toFeatureSettings()
-                if (featureSettings != metronomeViewModel.state.value.settings) {
+                // countIn 為執行期欄（轉換恆 false）：守衛忽略它，防 VM 自身 persist 回灌重置。
+                val vmSettings = metronomeViewModel.state.value.settings
+                if (featureSettings.copy(countIn = vmSettings.countIn) != vmSettings) {
                     metronomeViewModel.syncSettingsFromStore(featureSettings)
                 }
                 val featurePresets = state.metronomeUserPresets.map { it.toFeaturePreset() }

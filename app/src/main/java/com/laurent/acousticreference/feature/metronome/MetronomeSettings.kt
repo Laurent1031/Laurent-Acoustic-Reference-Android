@@ -299,11 +299,12 @@ data class MetronomeSettings(
                 subdivision = raw.subdivision.coerceIn(1, 5),
                 beatAccents = accents,
                 bluetoothCompMs = raw.bluetoothCompMs.coerceIn(0, 300),
-                countIn = false,
+                countIn = raw.countIn, // 執行期欄保留；落盤層不存它。
                 gapSoundBars = raw.gapSoundBars.coerceIn(1, 16),
                 gapSilentBars = raw.gapSilentBars.coerceIn(1, 16),
+                // 分組健全化：每組 1..12、總和不超過 12，防匯入巨值建表 OOM。
                 groupingBySignature = raw.groupingBySignature.filterValues {
-                    it.isNotEmpty() && it.all { g -> g >= 1 }
+                    it.isNotEmpty() && it.all { g -> g in 1..12 } && it.sum() <= 12
                 },
             )
         }

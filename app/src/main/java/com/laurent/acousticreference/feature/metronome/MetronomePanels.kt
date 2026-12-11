@@ -1,6 +1,8 @@
 package com.laurent.acousticreference.feature.metronome
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,7 +64,11 @@ fun MetronomePanelSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(modifier = Modifier.padding(bottom = 24.dp)) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 24.dp),
+        ) {
             when (panel) {
                 MetroPanel.SIGNATURE -> SignaturePanel(viewModel, state, onDismiss)
                 MetroPanel.SUBDIVISION -> SubdivisionPanel(viewModel, state, onDismiss)

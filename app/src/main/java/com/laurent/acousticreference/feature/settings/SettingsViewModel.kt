@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -45,6 +46,7 @@ class SettingsViewModel(
 
     /** 樂器清單（內建＋自訂）隨 state 變化重算，供主樂器選擇器。 */
     val instruments: StateFlow<List<Instrument>> = repository.state
+        .distinctUntilChangedBy { it.customInstruments }
         .map { repository.allInstruments() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, repository.allInstruments())
 
@@ -134,10 +136,19 @@ class SettingsViewModel(
         }
     }
 
-    private fun loadScaledJpeg(uri: Uri): ByteArray? {
+    private fun loadScaledJpeg(uri: Uri): ByteArray? = try {
         val context = getApplication<Application>()
+        // 先讀邊界算採樣率，避免大圖全尺寸解碼 OOM。
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, bounds)
+        } ?: return null
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1600) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
         val input = context.contentResolver.openInputStream(uri) ?: return null
-        val bitmap = input.use { BitmapFactory.decodeStream(it) } ?: return null
+        val bitmap = input.use { BitmapFactory.decodeStream(it, null, opts) } ?: return null
         val maxSide = maxOf(bitmap.width, bitmap.height)
         val scaled = if (maxSide > 1600) {
             val ratio = 1600f / maxSide
@@ -151,8 +162,14 @@ class SettingsViewModel(
             bitmap
         }
         val out = ByteArrayOutputStream()
-        scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
-        return out.toByteArray()
+        val ok = scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        if (scaled !== bitmap) scaled.recycle()
+        bitmap.recycle()
+        if (ok) out.toByteArray() else null
+    } catch (e: Exception) {
+        null
+    } catch (e: OutOfMemoryError) {
+        null
     }
 
     private val _backgroundImageError = MutableStateFlow(false)
@@ -213,8 +230,18 @@ class SettingsViewModel(
         viewModelScope.launch {
             val text = withContext(Dispatchers.IO) {
                 try {
-                    getApplication<Application>().contentResolver.openInputStream(uri)
-                        ?.bufferedReader()?.readText()
+                    // 限讀 24MB：備份含背景圖上限約 16MB data URL，超限視為壞檔防 OOM。
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
+                        val buf = ByteArray(24 * 1024 * 1024 + 1)
+                        var total = 0
+                        while (true) {
+                            val n = input.read(buf, total, buf.size - total)
+                            if (n < 0) break
+                            total += n
+                            if (total > 24 * 1024 * 1024) return@use null
+                        }
+                        String(buf, 0, total, Charsets.UTF_8)
+                    }
                 } catch (e: Exception) {
                     null
                 }
@@ -224,13 +251,14 @@ class SettingsViewModel(
                 return@launch
             }
             try {
-                _pendingImportPlan.value = BackupImporter.makePlan(
-                    text,
-                    repository.instrumentsCatalogIds(),
-                )
+                _pendingImportPlan.value = withContext(Dispatchers.IO) {
+                    BackupImporter.makePlan(text, repository.instrumentsCatalogIds())
+                }
                 _importError.value = null
             } catch (e: BackupImporter.ImportException) {
                 _importError.value = e.error
+            } catch (e: Exception) {
+                _importError.value = BackupImporter.ImportError.NOT_JSON
             }
         }
     }
@@ -247,13 +275,22 @@ class SettingsViewModel(
     fun clearImportError() { _importError.value = null }
 
     /** SAF CreateDocument 結果：把備份 JSON 寫入用戶選定位置。 */
+    private val _exportError = MutableStateFlow(false)
+    val exportError: StateFlow<Boolean> = _exportError.asStateFlow()
+    fun clearExportError() { _exportError.value = false }
+
     fun onExportTargetPicked(uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                getApplication<Application>().contentResolver.openOutputStream(uri)
-                    ?.bufferedWriter()?.use { it.write(repository.buildBackupJson()) }
+                val stream = getApplication<Application>().contentResolver.openOutputStream(uri)
+                if (stream == null) {
+                    _exportError.value = true
+                    return@launch
+                }
+                stream.bufferedWriter().use { it.write(repository.buildBackupJson()) }
+                _exportError.value = false
             } catch (e: Exception) {
-                // 寫出失敗不靜默：導出為用戶主動操作，失敗由 UI 層以系統錯誤態呈現（下輪接線）。
+                _exportError.value = true
             }
         }
     }

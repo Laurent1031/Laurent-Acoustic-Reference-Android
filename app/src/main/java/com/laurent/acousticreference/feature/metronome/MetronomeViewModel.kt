@@ -410,6 +410,7 @@ class MetronomeViewModel(
             sum += gaps[i] * weights[i]
             weightSum += weights[i]
         }
+        if (sum <= 0 || weightSum <= 0) return // 同毫秒連點 gap=0 防 Inf→BPM 跳上限。
         setBpm((60000 / (sum / weightSum)).roundToIntCompat())
     }
 
@@ -464,6 +465,9 @@ class MetronomeViewModel(
 
     /** store → VM 設定同步（恢復初始設置後回灌）：賦值比照 init 播種。 */
     fun syncSettingsFromStore(newSettings: MetronomeSettings) {
+        player.cancelRamp() // 外部重置後漸速不得繼續改 BPM。
+        watchdogJob?.cancel()
+        watchdogJob = null
         applySettings(newSettings)
         update { it.copy(activePresetId = null, rampState = RampState()) }
         tapTimesMs.clear()

@@ -145,6 +145,11 @@ class VibratorBeatHaptics(
     }
 
     private fun fire(t: HapticTransient, mainBeat: Boolean) {
+        // 例外不冒泡進調度線程（無權限／原語不支援時靜默降級）。
+        try { fireInternal(t, mainBeat) } catch (e: Exception) { }
+    }
+
+    private fun fireInternal(t: HapticTransient, mainBeat: Boolean) {
         val v = vibrator ?: return
         if (!enabled || !v.hasVibrator()) return
         when (tierProvider()) {

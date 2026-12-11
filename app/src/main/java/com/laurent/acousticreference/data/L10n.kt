@@ -55,6 +55,7 @@ object L10n {
 
     /** 查表：源串 → 本地化字串；未收錄或資源缺失回源串本身（母本同）。 */
     fun t(source: String): String {
+        language // Compose snapshot read：語言切換時取串組件自動重組。
         val resId = L10nStrings.RES_ID[source] ?: return source
         val ctx = localizedContext ?: return source
         return try {

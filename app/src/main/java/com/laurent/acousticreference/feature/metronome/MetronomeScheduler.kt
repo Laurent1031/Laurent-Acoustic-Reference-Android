@@ -89,7 +89,7 @@ class MetronomeScheduler(
     var onBpmChanged: ((Int) -> Unit)? = null
 
     private val lock = ReentrantLock()
-    private var settings: MetronomeSettings = initialSettings
+    private var settings: MetronomeSettings = MetronomeSettings.sanitize(initialSettings)
     private var ramp = RampState()
     private var buffers: Map<ClickKey, StereoClickBuffer> = emptyMap()
     private var clock: MetronomeAudioClock? = null
@@ -134,7 +134,8 @@ class MetronomeScheduler(
         get() = lock.withLock { playing && timerFuture != null }
 
     fun updateSettings(newSettings: MetronomeSettings) {
-        lock.withLock { settings = newSettings }
+        // 健全化入口：bpm/subdivision 非法值會令調度 while 持鎖無限迴圈。
+        lock.withLock { settings = MetronomeSettings.sanitize(newSettings) }
     }
 
     fun resetBeatIndex() {
@@ -186,6 +187,7 @@ class MetronomeScheduler(
 
     fun startScheduling() {
         lock.withLock {
+            if (playing && timerFuture != null) return // 冪等：防雙定時器雙倍排 click。
             playing = true
             beatIndex = 0
             subIndex = 0
@@ -196,10 +198,9 @@ class MetronomeScheduler(
             stats = MetronomeDiagnostics(minHeadroomMs = Double.MAX_VALUE)
             intervalCount = 0
             sumAbsDeviation = 0.0
+            timerFuture = schedExecutor.scheduleAtFixedRate(
+                { schedulerTick() }, 0, 25, TimeUnit.MILLISECONDS)
         }
-        val future = schedExecutor.scheduleAtFixedRate(
-            { schedulerTick() }, 0, 25, TimeUnit.MILLISECONDS)
-        lock.withLock { timerFuture = future }
     }
 
     fun stopScheduling() {
@@ -238,16 +239,25 @@ class MetronomeScheduler(
 
     /** 中斷恢復：重建調度定時器（未在播放或定時器已存在時不動作）。 */
     fun resumeScheduling() {
-        val shouldResume = lock.withLock { playing && timerFuture == null }
-        if (!shouldResume) return
-        val future = schedExecutor.scheduleAtFixedRate(
-            { schedulerTick() }, 0, 25, TimeUnit.MILLISECONDS)
-        lock.withLock { timerFuture = future }
+        lock.withLock {
+            if (!playing || timerFuture != null) return
+            timerFuture = schedExecutor.scheduleAtFixedRate(
+                { schedulerTick() }, 0, 25, TimeUnit.MILLISECONDS)
+        }
     }
 
     // MARK: - 調度（schedExecutor 線程）
 
     private fun schedulerTick() {
+        // 例外守衛：scheduleAtFixedRate 遇例外會永久抑制後續執行，必須吞掉保活。
+        try {
+            schedulerTickLocked()
+        } catch (e: Exception) {
+            // 單 tick 失敗不殺定時器；下一 tick 自行對帳。
+        }
+    }
+
+    private fun schedulerTickLocked() {
         lock.withLock {
             val clock = clock ?: return
             val sampleRate = clock.sampleRate

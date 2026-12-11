@@ -541,7 +541,10 @@ private fun NumberDragLayer(
     var startTimeMs by remember { mutableStateOf(0L) }
     var mode by remember { mutableStateOf(0) } // 0 未定 1 scrub 2 dial
     Box(
-        modifier = modifier.pointerInput(Unit) {
+        modifier = modifier
+            // detectDragGestures 在 touch slop 前抬手不回調，點按編輯須另掛 tap 偵測。
+            .pointerInput(Unit) { detectTapGestures(onTap = { onTapNumber() }) }
+            .pointerInput(Unit) {
             detectDragGestures(
                 onDragStart = { offset ->
                     startBpm = viewModel.state.value.settings.bpm
@@ -1000,12 +1003,18 @@ private fun WideMenuRow(
 @Composable
 private fun StartButton(viewModel: MetronomeViewModel, state: MetronomeUiState, compact: Boolean) {
     val accent = MaterialTheme.colorScheme.primary
-    val transition = rememberInfiniteTransition(label = "metro-breathe")
-    val breathe by transition.animateFloat(
-        initialValue = 0f, targetValue = if (state.isPlaying) 0.09f else 0f,
-        animationSpec = infiniteRepeatable(tween(1500), RepeatMode.Reverse),
-        label = "breathe",
-    )
+    // 僅播放時建無限動畫，未播放不驅動動畫時鐘（省電）。
+    val breathe = if (state.isPlaying) {
+        val transition = rememberInfiniteTransition(label = "metro-breathe")
+        val value by transition.animateFloat(
+            initialValue = 0f, targetValue = 0.09f,
+            animationSpec = infiniteRepeatable(tween(1500), RepeatMode.Reverse),
+            label = "breathe",
+        )
+        value
+    } else {
+        0f
+    }
     Button(
         onClick = { viewModel.togglePlay() },
         shape = RoundedCornerShape(16.dp),

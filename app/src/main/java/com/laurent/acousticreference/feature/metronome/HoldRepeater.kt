@@ -23,7 +23,7 @@ class HoldRepeater(private val scope: CoroutineScope) {
         private set
 
     fun pressBegan(action: () -> Unit) {
-        if (job != null) return
+        if (job?.isActive == true) return
         isPressing = true
         fired = false
         generation += 1

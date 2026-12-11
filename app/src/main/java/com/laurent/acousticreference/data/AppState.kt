@@ -61,6 +61,7 @@ data class AppState(
             var s = string.trim()
             if (s.startsWith("#")) s = s.substring(1)
             if (s.length != 6) return null
+            if (!s.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
             return s.toIntOrNull(16)
         }
 

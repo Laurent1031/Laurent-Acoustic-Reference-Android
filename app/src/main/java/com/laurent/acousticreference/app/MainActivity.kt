@@ -38,7 +38,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.laurent.acousticreference.data.AppMode
 import com.laurent.acousticreference.data.AppTheme
+import com.laurent.acousticreference.data.L10n
 import com.laurent.acousticreference.feature.instruments.InstrumentLibraryScreen
 import com.laurent.acousticreference.feature.metronome.MetronomeScreen
 import com.laurent.acousticreference.feature.settings.SettingsScreen
@@ -81,8 +83,10 @@ class MainActivity : ComponentActivity() {
             application = application,
             scope = lifecycleScope,
         )
+        val startRoute = intent?.getStringExtra("route")
+            ?.takeIf { it in setOf(Routes.TUNER, Routes.METRONOME) } ?: Routes.TUNER
         setContent {
-            AcousticShell(graph)
+            AcousticShell(graph, startRoute)
         }
     }
 
@@ -104,7 +108,7 @@ private object Routes {
 }
 
 @Composable
-private fun AcousticShell(graph: AppGraph) {
+private fun AcousticShell(graph: AppGraph, startRoute: String = Routes.TUNER) {
     val appState by graph.repository.state.collectAsState()
     val themePreference = when (appState.themePreference) {
         AppTheme.SYSTEM -> ThemePreference.System
@@ -121,6 +125,13 @@ private fun AcousticShell(graph: AppGraph) {
 
         // 豎屏鎖定策略（殼層定版，見類註）。
         val activity = LocalContext.current as? ComponentActivity
+        // appMode 回寫（備份 mode 如實；冷啟動落點仍收斂調音）。
+        LaunchedEffect(currentRoute) {
+            val mode = if (currentRoute == Routes.METRONOME) AppMode.METRONOME else AppMode.TUNER
+            if (graph.repository.state.value.appMode != mode) {
+                graph.repository.update { it.copy(appMode = mode) }
+            }
+        }
         LaunchedEffect(currentRoute) {
             activity?.requestedOrientation = if (currentRoute == Routes.TUNER) {
                 ActivityInfo.SCREEN_ORIENTATION_SENSOR
@@ -136,13 +147,13 @@ private fun AcousticShell(graph: AppGraph) {
                         selected = currentRoute == Routes.TUNER,
                         onClick = { navController.navigateTopLevel(Routes.TUNER) },
                         icon = { Icon(TunerIcon, contentDescription = null) },
-                        label = { Text("調音") },
+                        label = { Text(L10n.t("调音")) },
                     )
                     NavigationBarItem(
                         selected = currentRoute == Routes.METRONOME,
                         onClick = { navController.navigateTopLevel(Routes.METRONOME) },
                         icon = { Icon(MetronomeIcon, contentDescription = null) },
-                        label = { Text("節拍器") },
+                        label = { Text(L10n.t("节拍器")) },
                     )
                     NavigationBarItem(
                         selected = currentRoute == Routes.INSTRUMENTS,
@@ -154,14 +165,14 @@ private fun AcousticShell(graph: AppGraph) {
                         selected = currentRoute == Routes.SETTINGS,
                         onClick = { navController.navigateTopLevel(Routes.SETTINGS) },
                         icon = { Icon(SettingsIcon, contentDescription = null) },
-                        label = { Text("設定") },
+                        label = { Text(L10n.t("设置")) },
                     )
                 }
             },
         ) { innerPadding ->
             NavHost(
                 navController = navController,
-                startDestination = Routes.TUNER,
+                startDestination = startRoute,
                 modifier = Modifier.padding(innerPadding),
             ) {
                 composable(Routes.TUNER) { TunerDestination(graph) }
@@ -229,6 +240,19 @@ private fun TunerDestination(graph: AppGraph) {
         if (granted && graph.repository.state.value.autoMicOnEnter) {
             viewModel.setMicActive(true)
         }
+    }
+    // 回前台重查權限（系統設定授權／撤銷後即時反映）。
+    val activity = context as? ComponentActivity
+    DisposableEffect(activity) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                hasMicPermission = ContextCompat.checkSelfPermission(
+                    context, Manifest.permission.RECORD_AUDIO,
+                ) == PackageManager.PERMISSION_GRANTED
+            }
+        }
+        activity?.lifecycle?.addObserver(observer)
+        onDispose { activity?.lifecycle?.removeObserver(observer) }
     }
     LaunchedEffect(viewModel, hasMicPermission) {
         if (graph.repository.state.value.autoMicOnEnter) {

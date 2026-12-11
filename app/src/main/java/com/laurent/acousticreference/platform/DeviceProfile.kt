@@ -117,14 +117,13 @@ data class DeviceInfo(
             val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE)
                 as android.app.ActivityManager
             // Context.getDisplay() 為 API 30+；minSdk 29 須走舊路徑。
-            @Suppress("DEPRECATION")
-            val refreshRate = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                context.display?.refreshRate ?: 60.0f
-            } else {
-                val windowManager = context.getSystemService(Context.WINDOW_SERVICE)
-                    as android.view.WindowManager
-                windowManager.defaultDisplay?.refreshRate ?: 60.0f
-            }
+            // DisplayManager 取面板支援模式上限（非目前模式）；非 Activity Context 亦安全。
+            val refreshRate = runCatching {
+                val dm = context.getSystemService(Context.DISPLAY_SERVICE)
+                    as android.hardware.display.DisplayManager
+                val display = dm.getDisplay(android.view.Display.DEFAULT_DISPLAY)
+                display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 60.0f
+            }.getOrDefault(60.0f)
             return DeviceInfo(
                 manufacturer = Build.MANUFACTURER.orEmpty(),
                 brand = Build.BRAND.orEmpty(),

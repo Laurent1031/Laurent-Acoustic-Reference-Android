@@ -15,7 +15,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,11 +73,10 @@ fun PitchTraceView(
     var idleTimeSeconds by remember { mutableDoubleStateOf(0.0) }
     LaunchedEffect(hasSignal, pageVisible) {
         if (hasSignal || !pageVisible) return@LaunchedEffect
+        // 25Hz 計時器驅動，不以顯示幀率空轉（省電）。
         while (true) {
-            withFrameNanos { frame ->
-                // 量化至 1/25 s 步進：值不變時不觸發重繪。
-                idleTimeSeconds = (frame / 40_000_000L) * 0.04
-            }
+            idleTimeSeconds = (System.nanoTime() / 40_000_000L) * 0.04
+            kotlinx.coroutines.delay(40)
         }
     }
 
@@ -88,7 +89,8 @@ fun PitchTraceView(
                 color = if (frozen) palette.accent.copy(alpha = 0.5f) else palette.traceBorder,
                 shape = shape,
             )
-            .clickable(onClick = onTap)
+            .semantics { contentDescription = "音高軌跡，點按定格" }
+            .clickable(role = Role.Button, onClick = onTap)
     ) {
         Canvas(Modifier.fillMaxSize()) {
             if (hasSignal) {
@@ -209,9 +211,9 @@ private fun DrawScope.drawTrace(
             flush()
             continue
         }
-        lastValid = s
         val x = w - ((tEnd - s.timeSeconds) / TRACE_SPAN_SECONDS).toFloat() * w
         if (x < -4f) continue
+        lastValid = s
         segment.add(Offset(maxOf(0f, x), yFor(c, h)))
     }
     flush()

@@ -42,10 +42,12 @@ data class TunerSettings(
         val A4_PRESETS: List<Double> = listOf(440.0, 442.0, 443.0)
 
         /** 容差鉗制（匯入端與解碼端口徑）。 */
-        fun clampTolerance(value: Double): Double = value.coerceIn(TOLERANCE_MIN, TOLERANCE_MAX)
+        fun clampTolerance(value: Double): Double =
+            if (value.isFinite()) value.coerceIn(TOLERANCE_MIN, TOLERANCE_MAX) else 3.0
 
         /** A4 鉗制（母本 setA4）。 */
-        fun clampA4(value: Double): Double = value.coerceIn(A4_MIN, A4_MAX)
+        fun clampA4(value: Double): Double =
+            if (value.isFinite()) value.coerceIn(A4_MIN, A4_MAX) else 442.0
 
         /** 主音 pc 正規化至 0–11。 */
         fun normalizePc(value: Int): Int = ((value % 12) + 12) % 12

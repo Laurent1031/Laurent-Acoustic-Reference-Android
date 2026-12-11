@@ -30,6 +30,7 @@
 
     <application
         android:label="@string/app_name"
+        android:enableOnBackInvokedCallback="true"
         android:supportsRtl="true"
         android:theme="@style/Theme.AcousticReference"
         tools:targetApi="35">
@@ -45,13 +46,16 @@
              （res/xml/shortcuts.xml）於對應施工階段補入。 -->
         <activity
             android:name=".app.MainActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|uiMode|locale|fontScale|density"
             android:exported="true"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
     </application>

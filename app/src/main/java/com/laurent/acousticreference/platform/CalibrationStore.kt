@@ -50,8 +50,17 @@ class DataStoreCalibrationStore(context: Context) : CalibrationStore {
     override suspend fun save(calibration: StoredCalibration) {
         appContext.calibrationDataStore.edit { prefs ->
             val key = calibration.deviceKey
-            calibration.latencyOffsetMs?.let { prefs[doubleKey(key)] = it }
-            calibration.dspManaged?.let { prefs[stringKey(key)] = it.name }
+            // null 欄位刪舊鍵，防舊校準值冒充新校準。
+            if (calibration.latencyOffsetMs != null) {
+                prefs[doubleKey(key)] = calibration.latencyOffsetMs
+            } else {
+                prefs.remove(doubleKey(key))
+            }
+            if (calibration.dspManaged != null) {
+                prefs[stringKey(key)] = calibration.dspManaged.name
+            } else {
+                prefs.remove(stringKey(key))
+            }
             prefs[longKey(key)] = calibration.calibratedAtEpochMs
         }
     }
@@ -69,7 +78,7 @@ class DataStoreCalibrationStore(context: Context) : CalibrationStore {
 /** 記憶體實作：單元測試與預覽用，不落盤。 */
 class InMemoryCalibrationStore : CalibrationStore {
 
-    private val values = mutableMapOf<String, StoredCalibration>()
+    private val values = java.util.concurrent.ConcurrentHashMap<String, StoredCalibration>()
 
     override suspend fun load(deviceKey: String): StoredCalibration? = values[deviceKey]
 
