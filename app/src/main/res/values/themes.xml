@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 整合批（2026-12-10）補入：骨架 manifest 引用 @style/Theme.AcousticReference
+         但資源缺失，aapt 連結必失敗。Compose 全屏接管 UI，平台主題只作
+         窗口底色與系統欄底座：NoActionBar（無原生標題欄）、深色窗口底
+         （冷啟動首幀不閃白，與品牌深色方案同源）。邊到邊由
+         MainActivity 的 enableEdgeToEdge() 處理。 -->
+    <style name="Theme.AcousticReference" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
