@@ -1,0 +1,81 @@
+// 草稿 — 待 Android SDK 環境確認後定稿（本機無 Android SDK，未驗證可編譯）。
+// 依賴版本為立項佔位值，定稿時以當時穩定版為準；依賴面比照 iOS 版「零第三方依賴」
+// 精神收斂至 Jetpack 官方庫：Compose Material 3、Navigation、Glance、
+// Lifecycle、DataStore，外加 Oboe（音頻，Google 官方 C++ 庫）。
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+android {
+    namespace = "com.laurent.acousticreference"
+    compileSdk = 35 // TODO 定稿：以定稿時最新穩定 API 為準
+
+    defaultConfig {
+        applicationId = "com.laurent.acousticreference"
+        minSdk = 29 // TODO 定稿：AGSL 需 API 33、AAudio MMAP 需 API 31，低版本走降級路徑（見規格書 §5）
+        targetSdk = 35 // TODO 定稿
+        versionCode = 1
+        versionName = "1.0"
+
+        externalNativeBuild {
+            cmake {
+                cppFlags += "-std=c++20"
+            }
+        }
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false // TODO 定稿：評估 R8 對 JNI 邊界的影響後再開
+            // 簽名：APK 直裝分發，定稿時以 keystore.properties 注入（不進版控）
+        }
+    }
+    buildFeatures {
+        compose = true
+        prefab = true // Oboe prefab（規格書 §4.6 定稿選型）
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    // TODO 定稿：版本改走 libs.versions.toml 鎖定
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.navigation:navigation-compose:2.8.5")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    // 整合批（2026-12-10）：多條線以傳遞依賴取得 coroutines（DataStore／
+    // Lifecycle 帶入），版本漂移風險高——改為顯式宣告鎖版，與 Kotlin 2.0.21 同期穩定版對齊。
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("androidx.datastore:datastore-preferences:1.1.1")
+    implementation("androidx.glance:glance-appwidget:1.1.1")
+    implementation("androidx.window:window:1.3.0") // 折疊屏姿態/尺寸級別
+    // 玻璃雙軌（調研定稿 §4.6）：G2 AndroidLiquidGlass（Backdrop 2.x，鎖版本＋
+    // 自封裝一層，見 ui/components）、G1 Haze 1.6.9（現行穩定線；2.0 為 alpha 不用）。
+    // 坐標與版本以 2026-12-10 上網核實為準，首次 CI 建置時以解析結果覆核。
+    implementation("io.github.kyant0:backdrop:2.0.1")
+    implementation("dev.chrisbanes.haze:haze:1.6.9")
+    implementation("dev.chrisbanes.haze:haze-materials:1.6.9")
+    // Oboe（Google 官方，Apache-2.0）以 prefab 形式引入；版本鎖 1.11.2
+    // （規格書 §4.6：該版起 AudioStreamRoutingCallback 接口有變，升級須按新 headers 重編）
+    implementation("com.google.oboe:oboe:1.11.2")
+}
