@@ -22,8 +22,12 @@ android {
         externalNativeBuild {
             cmake {
                 cppFlags += "-std=c++20"
-                // CI run #4: Oboe prefab uses static STL; match it (CXX1212)
-                arguments += "-DANDROID_STL=c++_static"
+                // CI run #6: CXX1212 "minSdkVersion 26 but STL requires >= 27"
+                // despite minSdk=29 + c++_static. Oboe official integration
+                // requires the shared STL; pin platform explicitly to
+                // android-29 so prefab/STL validation sees API 29, not 26.
+                arguments += "-DANDROID_STL=c++_shared"
+                arguments += "-DANDROID_PLATFORM=android-29"
             }
         }
         ndk {
