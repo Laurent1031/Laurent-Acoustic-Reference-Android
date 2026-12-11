@@ -1,0 +1,482 @@
+package com.laurent.acousticreference.feature.instruments
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarOutline
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/**
+ * 樂器庫頁（規格書 §3.1／§8 階段 3）：Material 3 原生組件——
+ * ScrollableTabRow 分類分頁、搜尋欄、ListItem 樂器列（收藏星切換鈕
+ * 與行身命中分區，對照 iOS 返修批 7 的手勢分區修法）、自訂樂器
+ * 表單頁（Material 表單語彙）、刪除走 AlertDialog 確認（安卓原生
+ * 模式； iOS 為兩段式行內確認，屬平台差異、已註記於產出說明）。
+ *
+ * 清單構成逐項對照 iOS visibleInstruments：搜尋跨分類、按
+ * name／englishName／keyName 匹配；自訂頁含全部自訂樂器；
+ * 新增鈕只在自訂頁且搜尋為空時出現。開啟時落在目前樂器分頁。
+ */
+@Composable
+fun InstrumentLibraryScreen(
+    viewModel: InstrumentLibraryViewModel,
+    onSelected: (Instrument) -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val storeState by viewModel.store.state.collectAsState()
+    val tab by viewModel.tab.collectAsState()
+    val query by viewModel.searchQuery.collectAsState()
+    val form by viewModel.form.collectAsState()
+    val toast by viewModel.toast.collectAsState()
+    val snackbarHost = remember { SnackbarHostState() }
+    var pendingDelete by remember { mutableStateOf<Instrument?>(null) }
+
+    LaunchedEffect(toast) {
+        val message = toast ?: return@LaunchedEffect
+        snackbarHost.showSnackbar(message)
+        viewModel.clearToast()
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        if (form != null) {
+            CustomInstrumentForm(
+                form = form!!,
+                viewModel = viewModel,
+            )
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                CategoryTabs(tab) { viewModel.setTab(it) }
+                SearchField(query) { viewModel.setSearchQuery(it) }
+                val visible = viewModel.visibleInstruments()
+                LazyColumn(modifier = Modifier.weight(1f)) {
+                    items(visible, key = { it.id }) { inst ->
+                        InstrumentRow(
+                            inst = inst,
+                            isSelected = inst.id == storeState.selectedInstrumentId,
+                            isFavorite = viewModel.store.isFavorite(inst.id),
+                            keyLabel = viewModel.store.keyLabel(inst),
+                            onSelect = {
+                                viewModel.selectInstrument(inst.id)
+                                onSelected(inst)
+                            },
+                            onToggleFavorite = { viewModel.toggleFavorite(inst.id) },
+                            onEdit = { viewModel.openForm(inst) },
+                            onDelete = { pendingDelete = inst },
+                        )
+                    }
+                    if (tab == InstrumentCategory.CUSTOM && query.isEmpty()) {
+                        item {
+                            OutlinedButton(
+                                onClick = { viewModel.openForm(null) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                            ) {
+                                Icon(Icons.Filled.Add, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("新增自订乐器")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        SnackbarHost(
+            hostState = snackbarHost,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 16.dp),
+        )
+    }
+
+    pendingDelete?.let { inst ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("删除自订乐器") },
+            text = { Text("确定要删除「${inst.name}」吗？此操作无法撤销。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.deleteCustom(inst.id)
+                        pendingDelete = null
+                    },
+                ) {
+                    Text("删除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("取消") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun CategoryTabs(
+    selected: InstrumentCategory,
+    onSelect: (InstrumentCategory) -> Unit,
+) {
+    val entries = InstrumentCatalog.categories
+    val selectedIndex = entries.indexOfFirst { it.category == selected }
+        .coerceAtLeast(0)
+    ScrollableTabRow(selectedTabIndex = selectedIndex, edgePadding = 8.dp) {
+        entries.forEachIndexed { index, entry ->
+            Tab(
+                selected = index == selectedIndex,
+                onClick = { onSelect(entry.category) },
+                text = { Text(entry.name, fontSize = 14.sp) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchField(query: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onChange,
+        singleLine = true,
+        placeholder = { Text("搜索乐器") },
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onChange("") }) {
+                    Icon(Icons.Filled.Close, contentDescription = "清除搜索")
+                }
+            }
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun InstrumentRow(
+    inst: Instrument,
+    isSelected: Boolean,
+    isFavorite: Boolean,
+    keyLabel: String,
+    onSelect: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    // 收藏星爆裂回饋的安卓等價：加入收藏時星形彈跳一次
+    // （母本 burstStar 的平台對應，§3.3 高級感判準 6）。
+    val starScale = remember { Animatable(1f) }
+    LaunchedEffect(isFavorite) {
+        if (isFavorite) {
+            starScale.snapTo(0.6f)
+            starScale.animateTo(1.28f, spring(dampingRatio = 0.45f, stiffness = 420f))
+            starScale.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 300f))
+        }
+    }
+    val lowNote = PitchMath.noteName(
+        PitchMath.roundHalfAway(PitchMath.exactMidi(inst.minFrequency, 440.0)))
+    val highNote = PitchMath.noteName(
+        PitchMath.roundHalfAway(PitchMath.exactMidi(inst.maxFrequency, 440.0)))
+    ListItem(
+        headlineContent = {
+            Text(
+                inst.displayName,
+                fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        },
+        supportingContent = {
+            Text(
+                "$keyLabel · $lowNote–$highNote",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (inst.isCustom) {
+                    IconButton(onClick = onEdit) {
+                        Icon(Icons.Filled.Edit, contentDescription = "编辑自订乐器")
+                    }
+                    IconButton(onClick = onDelete) {
+                        Icon(Icons.Filled.Delete, contentDescription = "删除自订乐器")
+                    }
+                }
+                IconButton(onClick = onToggleFavorite) {
+                    Icon(
+                        if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
+                        contentDescription = if (isFavorite) "取消收藏" else "加入收藏",
+                        tint = if (isFavorite) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = starScale.value
+                            scaleY = starScale.value
+                        },
+                    )
+                }
+            }
+        },
+        colors = ListItemDefaults.colors(
+            containerColor = if (isSelected) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                Color.Transparent
+            },
+        ),
+        modifier = Modifier.clickable { onSelect() },
+    )
+}
+
+// MARK: - 自訂樂器表單
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CustomInstrumentForm(
+    form: CustomInstrumentFormState,
+    viewModel: InstrumentLibraryViewModel,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            if (form.editingId != null) "编辑自订乐器" else "新增自订乐器",
+            fontSize = 17.sp, fontWeight = FontWeight.Bold,
+        )
+        OutlinedTextField(
+            value = form.name,
+            onValueChange = { value ->
+                viewModel.updateForm { it.copy(name = value, nameError = false) }
+            },
+            singleLine = true,
+            label = { Text("名称") },
+            isError = form.nameError,
+            supportingText = if (form.nameError) {
+                { Text("请输入名称") }
+            } else {
+                null
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = form.englishName,
+            onValueChange = { value ->
+                viewModel.updateForm { it.copy(englishName = value) }
+            },
+            singleLine = true,
+            label = { Text("英文名（选填）") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        OutlinedTextField(
+            value = form.keyName,
+            onValueChange = { value ->
+                viewModel.updateForm { it.copy(keyName = value) }
+            },
+            singleLine = true,
+            label = { Text("调号（选填，如 1 = E♭）") },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        TranspositionDropdown(form, viewModel)
+        CategoryDropdown(form, viewModel)
+        MidiStepperRow(
+            label = "最低音",
+            midi = form.lowMidi,
+            onStep = { delta ->
+                viewModel.updateForm {
+                    it.copy(lowMidi = (it.lowMidi + delta).coerceIn(12, 108), rangeError = false)
+                }
+            },
+        )
+        MidiStepperRow(
+            label = "最高音",
+            midi = form.highMidi,
+            onStep = { delta ->
+                viewModel.updateForm {
+                    it.copy(highMidi = (it.highMidi + delta).coerceIn(12, 108), rangeError = false)
+                }
+            },
+        )
+        if (form.rangeError) {
+            Text(
+                "最高音必须高于最低音",
+                fontSize = 13.sp, color = MaterialTheme.colorScheme.error,
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            OutlinedButton(
+                onClick = { viewModel.closeForm() },
+                modifier = Modifier.weight(1f),
+            ) { Text("取消") }
+            Button(
+                onClick = { viewModel.saveForm() },
+                modifier = Modifier.weight(1f),
+            ) { Text("保存") }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TranspositionDropdown(
+    form: CustomInstrumentFormState,
+    viewModel: InstrumentLibraryViewModel,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val currentLabel = form.transpositionOptions
+        .firstOrNull { it.value == form.transposition }?.label ?: ""
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+    ) {
+        OutlinedTextField(
+            value = currentLabel,
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            label = { Text("移调关系（记谱与实音）") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(),
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            for (option in form.transpositionOptions) {
+                DropdownMenuItem(
+                    text = { Text(option.label, fontSize = 14.sp) },
+                    onClick = {
+                        viewModel.updateForm { it.copy(transposition = option.value) }
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CategoryDropdown(
+    form: CustomInstrumentFormState,
+    viewModel: InstrumentLibraryViewModel,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val entries = InstrumentCatalog.categories
+    val currentName = entries.firstOrNull { it.category == form.category }?.name ?: ""
+    ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+    ) {
+        OutlinedTextField(
+            value = currentName,
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            label = { Text("归属分类") },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(),
+        )
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            for (entry in entries) {
+                DropdownMenuItem(
+                    text = { Text(entry.name, fontSize = 14.sp) },
+                    onClick = {
+                        viewModel.updateForm { it.copy(category = entry.category) }
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MidiStepperRow(
+    label: String,
+    midi: Int,
+    onStep: (Int) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.weight(1f))
+        IconButton(onClick = { onStep(-1) }) {
+            Icon(Icons.Filled.Remove, contentDescription = "$label 降低")
+        }
+        Text(
+            PitchMath.noteName(midi),
+            fontSize = 16.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.width(56.dp),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        IconButton(onClick = { onStep(1) }) {
+            Icon(Icons.Filled.Add, contentDescription = "$label 升高")
+        }
+    }
+}

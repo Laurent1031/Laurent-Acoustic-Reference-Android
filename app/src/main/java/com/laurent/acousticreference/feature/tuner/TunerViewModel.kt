@@ -1,0 +1,223 @@
+package com.laurent.acousticreference.feature.tuner
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlin.math.round
+
+/** 主顯示模式（對照 iOS TunerDisplayMode；順序定版［指針｜頻閃］、指針為預設）。 */
+enum class TunerDisplayMode { Needle, Strobe }
+
+/**
+ * 調音頁 UI 狀態（低頻字段＋最新幀快照）。高頻顯示值（針位、
+ * 頻閃相位）不經本狀態逐幀轉發——組件各自以顯示時鐘讀錨點
+ * 與目標（GaugeView／StrobeView 內部驅動），本狀態只承載：
+ * 最新分析幀（組件的目標／錨點來源）、離散讀數（音名／音分
+ * 文字／頻率）、軌跡樣本池與頁面級開關。对照 iOS 返修批 4
+ * 的渲染隔離：靜態外殼不因分析幀重組。
+ */
+data class TunerUiState(
+    /** 最新分析幀；null = 尚無任何幀。 */
+    val frame: PitchReading? = null,
+    val micActive: Boolean = false,
+    val displayMode: TunerDisplayMode = TunerDisplayMode.Needle,
+    val hasNote: Boolean = false,
+    val noteText: String = "--",
+    val octaveText: String = "",
+    val solfegeText: String = "本調 --",
+    val writtenText: String = "--",
+    val concertText: String = "--",
+    /** 音分顯示文字（格式：正數帶 +、一位小數、" ¢"，iOS centsDisplayText 同）。 */
+    val centsText: String = "0.0 ¢",
+    val displayCents: Double = 0.0,
+    val frequencyText: String = "0.0 Hz",
+    val isInTune: Boolean = false,
+    val noteLocked: Boolean = false,
+    val clipWarning: Boolean = false,
+    /** 定格針（iOS ghost）：失去穩定鎖定後保留最後穩定音分 1.5 s。 */
+    val ghostCents: Double? = null,
+    val ghostStartTimeSeconds: Double = 0.0,
+    /** 軌跡樣本（8 s 窗＋邊距；定格時停止累積）。 */
+    val traceSamples: List<TraceSample> = emptyList(),
+    val traceFrozen: Boolean = false,
+    val stabilityBadgeText: String = "點按定格",
+    /** 無訊號自報（iOS 專屬規範 S-1）：開麥 1.5 s 內無有效幀 → true；見過訊號即清、本會話不再觸發。 */
+    val noSignal: Boolean = false,
+    /** 演奏態（音名放大、主顯示預算放大；隱藏輔助列屬其他階段的列，本階段只落尺寸語義）。 */
+    val performanceMode: Boolean = false,
+)
+
+/**
+ * 調音頁 ViewModel：訂閱 [PitchSource]（階段 2 為假源），組裝
+ * [TunerUiState]。A4／律制／主音／容差現由構造參數給（默認
+ * 442／等音律／±3.0¢，規格預設值），設定系統（階段 5）落地
+ * 後改由設定層注入，簽名不變。
+ */
+class TunerViewModel(
+    private val source: PitchSource,
+    private val a4: Double = 442.0,
+    private val temperament: Temperament = Temperament.Equal,
+    private val justTonicPc: Int = 0,
+    private val toleranceCents: Double = 3.0,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(TunerUiState())
+    val uiState: StateFlow<TunerUiState> = _uiState.asStateFlow()
+
+    val tolerance: Double get() = toleranceCents
+
+    private var micStartedAtSeconds: Double? = null
+    private var sawSignal: Boolean = false
+    private var lastStableCents: Double = 0.0
+    private var wasStable: Boolean = false
+
+    init {
+        viewModelScope.launch {
+            source.readings.collect { reading -> onReading(reading) }
+        }
+    }
+
+    fun setMicActive(active: Boolean) {
+        if (active) {
+            micStartedAtSeconds = System.nanoTime() / 1e9
+            source.start()
+        } else {
+            source.stop()
+            micStartedAtSeconds = null
+            _uiState.update {
+                it.copy(
+                    micActive = false,
+                    frame = null,
+                    hasNote = false,
+                    noteLocked = false,
+                    isInTune = false,
+                    clipWarning = false,
+                    ghostCents = null,
+                )
+            }
+            return
+        }
+        _uiState.update { it.copy(micActive = true) }
+    }
+
+    fun setDisplayMode(mode: TunerDisplayMode) {
+        _uiState.update { it.copy(displayMode = mode) }
+    }
+
+    fun setPerformanceMode(enabled: Boolean) {
+        _uiState.update { it.copy(performanceMode = enabled) }
+    }
+
+    /** 軌跡點按定格開關（iOS toggleFreeze 同義：定格保留當下軌跡供讀數）。 */
+    fun toggleTraceFreeze() {
+        _uiState.update {
+            val frozen = !it.traceFrozen
+            it.copy(
+                traceFrozen = frozen,
+                stabilityBadgeText = if (frozen) "已定格" else "點按定格",
+            )
+        }
+    }
+
+    private fun onReading(reading: PitchReading?) {
+        val current = _uiState.value
+        if (reading == null) return
+        val freq = reading.frequency
+        val targetMidi = reading.targetMidi
+        val hasSignal = freq != null && targetMidi != null && reading.strobe.hasSignal
+
+        // 無訊號自報（S-1）：開麥後 1.5 s 內未見任何有效幀。
+        var noSignal = current.noSignal
+        val startedAt = micStartedAtSeconds
+        if (hasSignal) {
+            sawSignal = true
+            noSignal = false
+        } else if (!sawSignal && startedAt != null &&
+            reading.timeSeconds - startedAt > 1.5 && current.micActive
+        ) {
+            noSignal = true
+        }
+
+        // 定格針（iOS ghost）：穩定（容差內持續）後失去穩定時，
+        // 以最後穩定音分立定格針 1.5 s（淡出由 GaugeView 驅動）。
+        var ghostCents = current.ghostCents
+        var ghostStart = current.ghostStartTimeSeconds
+        val stableNow = hasSignal && reading.isInTune
+        if (stableNow) {
+            lastStableCents = reading.cents
+        } else if (wasStable && !stableNow && hasSignal) {
+            ghostCents = lastStableCents
+            ghostStart = reading.timeSeconds
+        }
+        wasStable = stableNow
+        if (ghostCents != null && reading.timeSeconds - ghostStart > 1.5) {
+            ghostCents = null
+        }
+
+        // 軌跡累積：每幀一筆（有音高記音分、無音高記 null 斷段），
+        // 窗 8 s＋0.5 s 邊距；定格時不累積。
+        var samples = current.traceSamples
+        if (!current.traceFrozen && current.micActive) {
+            samples = samples + TraceSample(
+                timeSeconds = reading.timeSeconds,
+                cents = if (hasSignal) reading.cents else null,
+            )
+            val cutoff = reading.timeSeconds - 8.5
+            val firstKept = samples.indexOfFirst { it.timeSeconds >= cutoff }
+            if (firstKept > 0) samples = samples.drop(firstKept)
+        }
+
+        _uiState.value = current.copy(
+            frame = reading,
+            hasNote = hasSignal,
+            noteText = if (hasSignal) PitchMath.noteNames[mod12(targetMidi!!)] else current.noteText,
+            octaveText = if (hasSignal) PitchMath.octave(targetMidi!!).toString() else current.octaveText,
+            solfegeText = if (hasSignal) {
+                "本調 " + PitchMath.solfegeNames[mod12(targetMidi!!)]
+            } else {
+                current.solfegeText
+            },
+            // 記譜／實音：樂器移調屬樂器層（階段 4）；本階段無移調樂器，兩格同值（見產出說明）。
+            writtenText = if (hasSignal) PitchMath.noteName(targetMidi!!) else current.writtenText,
+            concertText = if (hasSignal) PitchMath.noteName(targetMidi!!) else current.concertText,
+            centsText = if (hasSignal) formatCents(reading.cents) else current.centsText,
+            displayCents = if (hasSignal) reading.cents else current.displayCents,
+            frequencyText = if (hasSignal) {
+                String.format("%.1f Hz", freq)
+            } else if (noSignal) {
+                "—"
+            } else {
+                current.frequencyText
+            },
+            isInTune = stableNow,
+            noteLocked = stableNow,
+            clipWarning = reading.clipWarning,
+            ghostCents = ghostCents,
+            ghostStartTimeSeconds = ghostStart,
+            traceSamples = samples,
+            noSignal = noSignal,
+        )
+    }
+
+    private fun mod12(midi: Int): Int = ((midi % 12) + 12) % 12
+
+    /** 音分文字：一位小數（四捨六入五成雙與 iOS String(format:) 的銀行家捨入一致性未核，見產出說明）。 */
+    private fun formatCents(cents: Double): String {
+        val rounded = round(cents * 10) / 10
+        val body = String.format("%.1f", rounded)
+        return (if (rounded > 0) "+$body" else body) + " ¢"
+    }
+
+    companion object {
+        /** 容差默認（規格 §1：±3.0¢）。 */
+        const val DEFAULT_TOLERANCE_CENTS = 3.0
+        /** A4 默認（規格 §1：442）。 */
+        const val DEFAULT_A4 = 442.0
+        /** 軌跡徽章（未定格）。 */
+        private const val BADGE_TAP_TO_FREEZE = "點按定格"
+    }
+}
