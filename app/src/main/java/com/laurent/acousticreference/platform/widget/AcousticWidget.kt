@@ -10,6 +10,8 @@ import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
+import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -20,7 +22,6 @@ import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
-import androidx.glance.layout.defaultWeight
 import androidx.glance.layout.fillMaxHeight
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
@@ -33,6 +34,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.laurent.acousticreference.R
+import com.laurent.acousticreference.app.MainActivity
 import com.laurent.acousticreference.platform.entry.RouteEntry
 
 /**
@@ -125,10 +127,18 @@ private fun EntryCard(
                     else R.drawable.widget_entry_background,
                 ),
             )
-            .clickable(actionStartActivity(RouteEntry.launchIntent(context, route)))
+            // Glance 1.1.1 無 Intent 版 actionStartActivity；參數值以 key 名
+            // 寫入啟動 intent 的 extra，key 即路由契約的 "route"。
+            .clickable(
+                actionStartActivity<MainActivity>(
+                    actionParametersOf(
+                        ActionParameters.Key<String>(RouteEntry.EXTRA_ROUTE) to route,
+                    ),
+                ),
+            )
             .padding(horizontal = 12.dp, vertical = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Alignment.CenterVertically,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
             provider = ImageProvider(iconRes),
