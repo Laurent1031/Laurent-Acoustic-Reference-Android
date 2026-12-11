@@ -12,7 +12,7 @@ import java.util.Locale
  * 以 zh-CN 源串為鍵查表，未命中回源串本身。
  *
  * 實現：源串 → 資源 id 對照表由 L10nStrings（自動生成）提供；
- * 資源本體在 res/values-*/strings_i18n.xml（預設 = zh-TW，其餘 7 語各一份），
+ * 資源本體在 res/values-<lang>/strings_i18n.xml（預設 = zh-TW，其餘 7 語各一份），
  * 查表經 createConfigurationContext 取得目標語言的 Resources，
  * Android 的資源回退（缺譯回預設 zh-TW）與 iOS 的「字典→supplement→源串」
  * 末端行為等價（生成時已把 supplement 併入同一資源集）。

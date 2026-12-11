@@ -5,7 +5,7 @@ import com.laurent.acousticreference.R
 /**
  * 自動生成，請勿手改：zh-CN 源串 → 字串資源 id 對照表。
  * 來源：iOS 版 Resources/localization.json（母本字典＋supplement＋prefixes），
- * 與 res/values-*/strings_i18n.xml 同批生成（tools/gen_i18n.py）。
+ * 與 res/values-<lang>/strings_i18n.xml 同批生成（tools/gen_i18n.py）。
  */
 object L10nStrings {
     val RES_ID: Map<String, Int> = mapOf(

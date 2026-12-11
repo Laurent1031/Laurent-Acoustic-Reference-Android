@@ -717,7 +717,7 @@ private fun A4StepperRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(onClick = { onStep(-0.5) }) { Text("−") }
                 TextButton(onClick = onCyclePreset) {
-                    Text("A4 = ${"%.1f".format(a4)}")
+                    Text("A4 = ${String.format(java.util.Locale.US, "%.1f", a4)}")
                 }
                 OutlinedButton(onClick = { onStep(0.5) }) { Text("+") }
             }
