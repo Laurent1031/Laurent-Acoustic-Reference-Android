@@ -178,7 +178,9 @@ private fun NeedleArmLayer(
     armAlpha: () -> Float,
     armWidth: Float,
     withTail: Boolean,
-    tailColor: Color,
+    // CI run #7: without this default the ghost call (lambda alpha, no
+    // tailColor) resolved to the Float overload and failed to compile.
+    tailColor: Color = armColor,
 ) {
     Canvas(
         Modifier
