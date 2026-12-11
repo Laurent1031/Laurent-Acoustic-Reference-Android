@@ -10,7 +10,7 @@ plugins {
 
 android {
     namespace = "com.laurent.acousticreference"
-    compileSdk = 35 // TODO 定稿：以定稿時最新穩定 API 為準
+    compileSdk = 36 // 2026-12-11：backdrop 1.0.0 + Compose BOM 2025.12.00 要求（CI run #2 修復）；targetSdk 維持 35 不變運行行為
 
     defaultConfig {
         applicationId = "com.laurent.acousticreference"
@@ -58,7 +58,7 @@ dependencies {
     // TODO 定稿：版本改走 libs.versions.toml 鎖定
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.9.3")
-    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    implementation(platform("androidx.compose:compose-bom:2025.12.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.navigation:navigation-compose:2.8.5")
@@ -69,10 +69,10 @@ dependencies {
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("androidx.glance:glance-appwidget:1.1.1")
     implementation("androidx.window:window:1.3.0") // 折疊屏姿態/尺寸級別
-    // 玻璃雙軌（調研定稿 §4.6）：G2 AndroidLiquidGlass（Backdrop 2.x，鎖版本＋
+    // 玻璃雙軌（調研定稿 §4.6）：G2 AndroidLiquidGlass（Backdrop，鎖版本＋
     // 自封裝一層，見 ui/components）、G1 Haze 1.6.9（現行穩定線；2.0 為 alpha 不用）。
     // 坐標與版本以 2026-12-10 上網核實為準，首次 CI 建置時以解析結果覆核。
-    implementation("io.github.kyant0:backdrop:2.0.1")
+    implementation("io.github.kyant0:backdrop:1.0.0") // 2.0.1 要求 compileSdk 37/AGP 9.1，降至 1.0.0（API 同名：drawBackdrop/layerBackdrop/blur/lens/vibrancy）
     implementation("dev.chrisbanes.haze:haze:1.6.9")
     implementation("dev.chrisbanes.haze:haze-materials:1.6.9")
     // Oboe（Google 官方，Apache-2.0）以 prefab 形式引入；版本鎖 1.11.2
