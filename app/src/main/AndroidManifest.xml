@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 草稿骨架 — 待 Android SDK 環境確認後定稿。本檔只立結構與權限清單，不含功能實作。 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- 錄音（調音核心權限） -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- 前台服務：Drone／節拍器鎖屏續播、運行狀態通知（Android 14+ 需 mediaPlayback 類型） -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- 前台服務（麥克風類型）：調音懸浮窗／後台採集的服務類型權限（規格書 §2 #19；
+         服務本體屬階段 6，權限先行宣告，整合批 2026-12-10 補） -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- 通知（Android 13+ 運行時權限） -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 震動（觸感分級回饋） -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 懸浮窗調音（安卓獨有項；運行時經 Settings.ACTION_MANAGE_OVERLAY_PERMISSION 引導授權） -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- 保持喚醒（等效網頁版 Wake Lock／iOS 閒置計時器禁用） -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- 低延遲音頻為期望特性而非硬性要求：無此特性的設備走降級路徑（見規格書 §5） -->
+    <uses-feature
+        android:name="android.hardware.audio.low_latency"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.audio.pro"
+        android:required="false" />
+
+    <application
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.AcousticReference"
+        tools:targetApi="35">
+
+        <!-- 整合批（2026-12-10）：主 Activity 落地——單 Activity +
+             Navigation Compose（規格書 §3.1）。豎屏鎖定策略在殼層
+             運行時定版（MainActivity 按目的地切換 requestedOrientation：
+             標準頁鎖豎屏、調音頁放行傳感器方向以觸發沉浸橫屏佈局），
+             故 manifest 不寫死 screenOrientation；configChanges 自行
+             處理方向／尺寸變化，避免旋轉時 Activity 重建丟狀態。
+             TODO 階段 6：懸浮窗 Service、前台音訊 Service、Glance
+             AppWidget Receiver、快捷設置磁貼 TileService、Shortcuts
+             （res/xml/shortcuts.xml）於對應施工階段補入。 -->
+        <activity
+            android:name=".app.MainActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+    </application>
+</manifest>

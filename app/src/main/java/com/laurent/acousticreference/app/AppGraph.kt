@@ -1,0 +1,347 @@
+package com.laurent.acousticreference.app
+
+import android.app.Application
+import android.content.Context
+import android.os.Vibrator
+import com.laurent.acousticreference.audio.AudioMetronomePlayer
+import com.laurent.acousticreference.audio.AudioTuningParams
+import com.laurent.acousticreference.audio.EngineDronePlayer
+import com.laurent.acousticreference.audio.EnginePitchSource
+import com.laurent.acousticreference.audio.SharedAudioEngine
+import com.laurent.acousticreference.audio.TunerAudioEngine
+import com.laurent.acousticreference.data.AppState
+import com.laurent.acousticreference.data.CatalogInstrumentProvider
+import com.laurent.acousticreference.data.SettingsRepository
+import com.laurent.acousticreference.data.TunerSettings
+import com.laurent.acousticreference.data.toDataInstrument
+import com.laurent.acousticreference.feature.instruments.InstrumentCatalog
+import com.laurent.acousticreference.feature.instruments.InstrumentLibraryViewModel
+import com.laurent.acousticreference.feature.instruments.InstrumentsState
+import com.laurent.acousticreference.feature.instruments.InstrumentsStore
+import com.laurent.acousticreference.feature.metronome.HapticTier
+import com.laurent.acousticreference.feature.metronome.MetronomeViewModel
+import com.laurent.acousticreference.feature.metronome.VibratorBeatHaptics
+import com.laurent.acousticreference.feature.settings.SettingsViewModel
+import com.laurent.acousticreference.feature.tuner.FakePitchSource
+import com.laurent.acousticreference.feature.tuner.PitchSource
+import com.laurent.acousticreference.feature.tuner.TunerViewModel
+import com.laurent.acousticreference.platform.DataStoreCalibrationStore
+import com.laurent.acousticreference.platform.DeviceInfo
+import com.laurent.acousticreference.platform.DeviceProfileRepository
+import com.laurent.acousticreference.platform.ResolvedProfile
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * 組裝根（整合批 2026-12-10）：全 App 唯一建構與接線點。
+ * MainActivity 只持有本類並把 ViewModel 交給各 Screen。
+ *
+ * 持久化統一（本批核心裁決）：
+ * - **SettingsRepository 是唯一落盤真源**（DataStore state_v1_json）。
+ * - InstrumentsStore 保留為 feature 層狀態適配器（其 iOS 對照的
+ *   健全化／遷移邏輯不動）：建構時以 Repository 現值經 restore()
+ *   種入；其 persist 回調改寫入 Repository（不再有第二份落盤）；
+ *   Repository 側的外部變更（備份匯入／恢復出廠／設定頁改主樂器）
+ *   經橋樑收集器以 restore() 回種，等值守衛防雙向回環。
+ * - MetronomeViewModel 的 persist 雙回調直寫 Repository；外部
+ *   變更經 syncSettingsFromStore／syncUserPresetsFromStore 回灌
+ *   （VM 既有 API），同樣以等值守衛防回環。
+ * - 欄位名：state-v1 兩邊皆長名（已逐字核對 iOS CodingKeys 與
+ *   StateJson），無改名遷移；橋接只做 JSON 形狀與模型轉換。
+ *
+ * 生命週期：本類隨 MainActivity 建構；Activity 因配置變更重建
+ * 時整圖重建（Repository 自 DataStore 同步載入、引擎重創），
+ * 狀態不丟。ViewModel 為手動建構（未走 ViewModelProvider），
+ * 其 viewModelScope 不隨 onCleared 關閉——重建頻率低（方向變化
+ * 已由 manifest configChanges 攔下），代價可接受；遷移至
+ * ViewModelProvider＋Factory 列後續整理項。
+ */
+class AppGraph(
+    context: Context,
+    application: Application,
+    private val scope: CoroutineScope,
+    /** 預覽／測試開關：true 時調音頁以 FakePitchSource 驅動（不開麥、不碰引擎）。 */
+    val useFakePitchSource: Boolean = false,
+) {
+    private val appContext: Context = context.applicationContext
+
+    // MARK: - 設備檔案（platform 層組裝：探取 → 解析 → 供引擎參數與震動檔位）
+
+    val profileRepository = DeviceProfileRepository(DataStoreCalibrationStore(appContext))
+
+    @Volatile
+    var resolvedProfile: ResolvedProfile? = null
+        private set
+
+    // MARK: - 唯一落盤真源與共享引擎
+
+    val repository: SettingsRepository
+
+    val sharedEngine: SharedAudioEngine
+
+    // MARK: - 樂器庫（Repository 真源 + Store 適配器）
+
+    val instrumentsStore: InstrumentsStore
+
+    val instrumentLibraryViewModel: InstrumentLibraryViewModel
+
+    // MARK: - 節拍器
+
+    val metronomePlayer: AudioMetronomePlayer
+
+    val metronomeViewModel: MetronomeViewModel
+
+    // MARK: - Drone（接口已接線；UI 消費端隨調音頁 Drone 控件補入後啟用）
+
+    val dronePlayer: EngineDronePlayer
+
+    // MARK: - 設定
+
+    val settingsViewModel: SettingsViewModel
+
+    // MARK: - 調音（VM 隨設定鍵重建，見 tunerViewModel()）
+
+    private var currentTunerViewModel: TunerViewModel? = null
+    private var currentTunerSource: PitchSource? = null
+    private var currentTunerKey: TunerKey? = null
+
+    private data class TunerKey(
+        val settings: TunerSettings,
+        val useFakeSource: Boolean,
+    )
+
+    init {
+        // 目錄先行：Repository 的健全化與 Store 的 restore 都依賴它。
+        InstrumentCatalog.load(appContext)
+
+        repository = SettingsRepository(appContext, scope, CatalogInstrumentProvider)
+
+        sharedEngine = SharedAudioEngine(TunerAudioEngine(appContext))
+        sharedEngine.tuningParamsProvider = {
+            resolvedProfile?.let { profileRepository.audioTuningParams(it) }
+                ?: AudioTuningParams()
+        }
+
+        // 樂器庫：persist 回調寫入 Repository；建構後以 Repository 現值種入。
+        instrumentsStore = InstrumentsStore(persist = { json -> writeStoreJsonToRepository(json) })
+        instrumentsStore.restore(seedJson(repository.state.value))
+        instrumentLibraryViewModel = InstrumentLibraryViewModel(instrumentsStore)
+
+        // 節拍器：震動檔位隨設備檔案解析結果（未解析／檔位缺失時 T2 中檔兜底）。
+        val vibrator = appContext.getSystemService(Vibrator::class.java)
+        val haptics = VibratorBeatHaptics(vibrator) {
+            val tierName = resolvedProfile?.profile?.hapticsTier?.name
+            tierName?.let { runCatching { HapticTier.valueOf(it) }.getOrNull() }
+                ?: HapticTier.T2
+        }
+        val initialState = repository.state.value
+        metronomePlayer = AudioMetronomePlayer(
+            shared = sharedEngine,
+            haptics = haptics,
+            initialSettings = initialState.metronomeSettings.toFeatureSettings(),
+        )
+        metronomeViewModel = MetronomeViewModel(
+            player = metronomePlayer,
+            haptics = haptics,
+            persisted = initialState.metronomeSettings.toFeatureSettings() to
+                initialState.metronomeUserPresets.map { it.toFeaturePreset() },
+        )
+        metronomeViewModel.persistSettings = { featureSettings ->
+            val dataSettings = featureSettings.toDataSettings()
+            if (repository.state.value.metronomeSettings != dataSettings) {
+                repository.update { it.copy(metronomeSettings = dataSettings) }
+            }
+        }
+        metronomeViewModel.persistUserPresets = { featurePresets ->
+            val dataPresets = featurePresets.map { it.toDataPreset() }
+            if (repository.state.value.metronomeUserPresets != dataPresets) {
+                repository.update { it.copy(metronomeUserPresets = dataPresets) }
+            }
+        }
+
+        dronePlayer = EngineDronePlayer(sharedEngine)
+
+        settingsViewModel = SettingsViewModel(application, repository)
+
+        startBridges()
+        resolveDeviceProfile()
+    }
+
+    // MARK: - 調音 ViewModel（設定鍵變了才重建；舊源先停）
+
+    /**
+     * 取得與目前 Repository 調音設定匹配的 TunerViewModel。
+     * a4／容差／阻尼／律制／主音任一變更 → 舊 source 先 stop
+     * （釋放引擎租約、停其收集），再以新參數建源與 VM。
+     * 顯示模式不入鍵：由殼層以 setDisplayMode 直接推送。
+     */
+    @Synchronized
+    fun tunerViewModel(): TunerViewModel {
+        val state = repository.state.value
+        val key = TunerKey(state.tunerSettings, useFakePitchSource)
+        val existing = currentTunerViewModel
+        if (existing != null && currentTunerKey == key) return existing
+
+        currentTunerSource?.stop()
+        val s = state.tunerSettings
+        val featureTemperament = s.temperament.toFeatureTemperament()
+        val source: PitchSource = if (useFakePitchSource) {
+            FakePitchSource(scope, s.a4, s.toleranceCents)
+        } else {
+            EnginePitchSource(
+                shared = sharedEngine,
+                scope = scope,
+                a4 = s.a4,
+                damping = s.damping,
+                temperament = featureTemperament,
+                justTonicPc = s.justTonicPc,
+                toleranceCents = s.toleranceCents,
+            )
+        }
+        val viewModel = TunerViewModel(
+            source = source,
+            a4 = s.a4,
+            temperament = featureTemperament,
+            justTonicPc = s.justTonicPc,
+            toleranceCents = s.toleranceCents,
+        )
+        viewModel.setDisplayMode(state.tunerDisplayMode.toFeatureDisplayMode())
+        currentTunerSource = source
+        currentTunerViewModel = viewModel
+        currentTunerKey = key
+        return viewModel
+    }
+
+    // MARK: - 橋樑（雙向同步，等值守衛防回環）
+
+    private fun startBridges() {
+        // Repository → Store：外部變更（匯入／出廠重置／設定頁）回種。
+        scope.launch {
+            repository.state.collect { state ->
+                if (storeSliceOf(state) != instrumentsStore.state.value) {
+                    instrumentsStore.restore(seedJson(state))
+                }
+            }
+        }
+        // Repository → 節拍器 VM：外部變更回灌（VM 自身 persist 寫入
+        // 的等值變更被守衛跳過）。
+        scope.launch {
+            repository.state.collect { state ->
+                val featureSettings = state.metronomeSettings.toFeatureSettings()
+                if (featureSettings != metronomeViewModel.state.value.settings) {
+                    metronomeViewModel.syncSettingsFromStore(featureSettings)
+                }
+                val featurePresets = state.metronomeUserPresets.map { it.toFeaturePreset() }
+                if (featurePresets != metronomeViewModel.state.value.userPresets) {
+                    metronomeViewModel.syncUserPresetsFromStore(featurePresets)
+                }
+            }
+        }
+        // 選中樂器 → 引擎檢測音域（樂器音域與噪聲門／A4 隨設定同批生效）。
+        scope.launch {
+            instrumentsStore.state.collect { applyInstrumentRange() }
+        }
+        scope.launch {
+            repository.state.collect { applyInstrumentRange() }
+        }
+    }
+
+    private fun applyInstrumentRange() {
+        val range = instrumentsStore.effectiveRange
+        val tunerSettings = repository.state.value.tunerSettings
+        sharedEngine.engine.setInstrumentRange(
+            instrumentMinFrequencyHz = range.minFrequency,
+            instrumentMaxFrequencyHz = range.maxFrequency,
+            rmsGate = tunerSettings.noiseGate.rmsThreshold,
+            referenceA4 = tunerSettings.a4,
+        )
+    }
+
+    private fun resolveDeviceProfile() {
+        scope.launch {
+            val info = DeviceInfo.probe(appContext)
+            resolvedProfile = profileRepository.resolve(info)
+        }
+    }
+
+    // MARK: - 樂器庫橋接（JSON 形狀 = InstrumentsStore.serialize 形狀）
+
+    /** Repository 現值 → Store 的 restore 種子（長欄位名，與 store serialize 同形）。 */
+    private fun seedJson(state: AppState): String {
+        val root = JSONObject()
+        root.put("favoriteInstrumentIds", JSONArray(state.favoriteInstrumentIds))
+        val customs = JSONArray()
+        for (instrument in state.customInstruments) {
+            customs.put(InstrumentCatalog.instrumentToJson(instrument.toFeatureInstrument()))
+        }
+        root.put("customInstruments", customs)
+        root.put("selectedInstrumentId", state.selectedInstrumentId)
+        root.put("primaryInstrumentId", state.primaryInstrumentId)
+        root.put("guzhengKey", repository.guzhengKey)
+        root.put("guzhengFavMigrationDone", state.guzhengFavMigrationDone)
+        return root.toString()
+    }
+
+    /** Repository 現值映射成的 Store 狀態（橋樑等值比較用）。 */
+    private fun storeSliceOf(state: AppState): InstrumentsState = InstrumentsState(
+        favoriteIds = state.favoriteInstrumentIds,
+        customInstruments = state.customInstruments.map { it.toFeatureInstrument() },
+        selectedInstrumentId = state.selectedInstrumentId,
+        primaryInstrumentId = state.primaryInstrumentId,
+        guzhengKey = repository.guzhengKey,
+        guzhengFavMigrationDone = state.guzhengFavMigrationDone,
+    )
+
+    /** Store persist 回調：解析其 serialize JSON 寫回 Repository（等值跳過）。 */
+    private fun writeStoreJsonToRepository(json: String) {
+        val root = try {
+            JSONObject(json)
+        } catch (e: Exception) {
+            return
+        }
+        val favorites = ArrayList<String>()
+        root.optJSONArray("favoriteInstrumentIds")?.let { array ->
+            for (i in 0 until array.length()) {
+                val id = array.optString(i)
+                if (id.isNotEmpty()) favorites.add(id)
+            }
+        }
+        val customs = ArrayList<com.laurent.acousticreference.data.Instrument>()
+        root.optJSONArray("customInstruments")?.let { array ->
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                InstrumentCatalog.parseInstrument(obj)?.let { customs.add(it.toDataInstrument()) }
+            }
+        }
+        val selected = root.optString("selectedInstrumentId", "")
+        val primary = root.optString("primaryInstrumentId", "")
+        val migrationDone = root.optBoolean("guzhengFavMigrationDone", false)
+        val guzhengKey = root.optString("guzhengKey", "")
+
+        val current = repository.state.value
+        val changed = current.favoriteInstrumentIds != favorites ||
+            current.customInstruments != customs ||
+            (selected.isNotEmpty() && current.selectedInstrumentId != selected) ||
+            (primary.isNotEmpty() && current.primaryInstrumentId != primary) ||
+            current.guzhengFavMigrationDone != migrationDone
+        if (changed) {
+            repository.update {
+                it.copy(
+                    favoriteInstrumentIds = favorites,
+                    customInstruments = customs,
+                    selectedInstrumentId = if (selected.isNotEmpty()) selected
+                        else it.selectedInstrumentId,
+                    primaryInstrumentId = if (primary.isNotEmpty()) primary
+                        else it.primaryInstrumentId,
+                    guzhengFavMigrationDone = migrationDone,
+                )
+            }
+        }
+        if (guzhengKey.isNotEmpty() && repository.guzhengKey != guzhengKey) {
+            repository.guzhengKey = guzhengKey
+        }
+    }
+}
