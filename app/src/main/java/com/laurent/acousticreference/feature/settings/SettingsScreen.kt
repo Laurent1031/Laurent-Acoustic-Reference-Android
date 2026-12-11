@@ -87,7 +87,7 @@ fun SettingsScreen(
     val bgImageError by viewModel.backgroundImageError.collectAsState()
 
     // 語言真源在 AppState；UI 層單向同步進 L10n 服務（與 iOS ContentView onChange 同構）。
-    LaunchedEffect(state.language) { L10n.setLanguage(state.language) }
+    LaunchedEffect(state.language) { L10n.updateLanguage(state.language) }
     // 讀一次語言狀態，令切換時整頁重組（L10n.t 本身不訂閱快照狀態）。
     @Suppress("UNUSED_VARIABLE") val langTick = L10n.language
 

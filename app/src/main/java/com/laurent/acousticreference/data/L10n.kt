@@ -17,7 +17,7 @@ import java.util.Locale
  * Android 的資源回退（缺譯回預設 zh-TW）與 iOS 的「字典→supplement→源串」
  * 末端行為等價（生成時已把 supplement 併入同一資源集）。
  *
- * 語言真源在 AppState.language；UI 層觀察到變更後呼叫 [setLanguage] 同步進本服務
+ * 語言真源在 AppState.language；UI 層觀察到變更後呼叫 [updateLanguage] 同步進本服務
  * （與 iOS ContentView onChange 單向同步同構）。[language] 為 Compose 可觀察狀態，
  * 切換時所有以 [t] 取串的組件自動重組。
  */
@@ -29,7 +29,7 @@ object L10n {
     @Volatile
     private var localizedContext: Context? = null
 
-    /** 目前語言（Compose 可觀察；僅經 setLanguage 變更）。 */
+    /** 目前語言（Compose 可觀察；僅經 updateLanguage 變更）。 */
     var language: AppLanguage by mutableStateOf(AppLanguage.ZH_TW)
         private set
 
@@ -39,7 +39,8 @@ object L10n {
         applyLocale()
     }
 
-    fun setLanguage(newLanguage: AppLanguage) {
+    // 不可名為 setLanguage：會與 var language 的 JVM setter 簽名相撞（CI run #8）。
+    fun updateLanguage(newLanguage: AppLanguage) {
         if (language == newLanguage && localizedContext != null) return
         language = newLanguage
         applyLocale()
