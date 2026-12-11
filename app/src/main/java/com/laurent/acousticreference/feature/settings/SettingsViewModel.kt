@@ -118,6 +118,10 @@ class SettingsViewModel(
     fun setTheme(theme: AppTheme) =
         repository.update { it.copy(themePreference = theme) }
 
+    /** Material You 動態取色開關（預設開；關回品牌藍，判讀信號色恆不參與）。 */
+    fun setDynamicColor(enabled: Boolean) =
+        repository.update { it.copy(dynamicColorEnabled = enabled) }
+
     fun setGlassOpacity(value: Int) =
         repository.update { it.copy(glassOpacity = AppState.clampGlass(value)) }
 

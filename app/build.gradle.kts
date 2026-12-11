@@ -16,7 +16,8 @@ android {
         applicationId = "com.laurent.acousticreference"
         minSdk = 29 // TODO 定稿：AGSL 需 API 33、AAudio MMAP 需 API 31，低版本走降級路徑（見規格書 §5）
         targetSdk = 35 // TODO 定稿
-        versionCode = 1
+        // versionCode 隨 CI run number 遞增，確保系統認新版可覆蓋安裝；本地/無環境變量時為 1
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
         versionName = "1.0"
 
         externalNativeBuild {
@@ -41,10 +42,32 @@ android {
         }
     }
 
+    signingConfigs {
+        // 固定自簽（直裝分發用，非 Play 正式簽名）：keystore 以 base64 文本進版控
+        // （signing/laurent-debug.p12.b64），建置時解碼到 build 目錄。取捨：任何人
+        // 拿到倉庫都能以同一簽名打包——直裝場景可接受，換來每輪 CI 同簽名、
+        // 可覆蓋安裝保留數據；若日後上架 Play，須另建正式 keystore 走 secret 注入。
+        create("laurentDebug") {
+            val b64 = rootProject.file("signing/laurent-debug.p12.b64")
+            val decoded = layout.buildDirectory.file("signing/laurent-debug.p12").get().asFile
+            if (b64.exists()) {
+                decoded.parentFile.mkdirs()
+                decoded.writeBytes(java.util.Base64.getMimeDecoder().decode(b64.readText()))
+                storeFile = decoded
+            }
+            storePassword = "laurent-debug"
+            keyAlias = "laurent-debug"
+            keyPassword = "laurent-debug"
+            storeType = "PKCS12"
+        }
+    }
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("laurentDebug")
+        }
         release {
             isMinifyEnabled = false // TODO 定稿：評估 R8 對 JNI 邊界的影響後再開
-            // 簽名：APK 直裝分發，定稿時以 keystore.properties 注入（不進版控）
+            signingConfig = signingConfigs.getByName("laurentDebug")
         }
     }
     buildFeatures {
@@ -74,6 +97,9 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended") // CI run #4: Icons.Filled/Outlined
     implementation("androidx.navigation:navigation-compose:2.8.5")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    // C 線 2026-12-11 新增：collectAsStateWithLifecycle（lifecycle-aware
+    // 收集，背景停收高頻狀態）；版本與 lifecycle-viewmodel-compose 對齊。
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     // 整合批（2026-12-10）：多條線以傳遞依賴取得 coroutines（DataStore／
     // Lifecycle 帶入），版本漂移風險高——改為顯式宣告鎖版，與 Kotlin 2.0.21 同期穩定版對齊。
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")

@@ -41,13 +41,21 @@
              標準頁鎖豎屏、調音頁放行傳感器方向以觸發沉浸橫屏佈局），
              故 manifest 不寫死 screenOrientation；configChanges 自行
              處理方向／尺寸變化，避免旋轉時 Activity 重建丟狀態。
-             TODO 階段 6：懸浮窗 Service、前台音訊 Service、Glance
-             AppWidget Receiver、快捷設置磁貼 TileService、Shortcuts
-             （res/xml/shortcuts.xml）於對應施工階段補入。 -->
+             launchMode=singleTop（A 線補）：磁貼／小部件／Shortcuts
+             直達頁面時，已開啟走 onNewIntent 切頁，不疊第二個
+             Activity（及第二套音頻引擎）。
+             TODO 階段 6：懸浮窗 Service、前台音訊 Service 於對應
+             施工階段補入。
+             C 線 2026-12-11 最小改（折疊屏／大屏）：configChanges
+             補 screenLayout（折疊開合的佈局類別變化不重建 Activity，
+             殼層以 WindowSizeClass 重算佈局）；resizeableActivity
+             明示 true（折疊展開／分屏多視窗不走相容模式拉伸）。 -->
         <activity
             android:name=".app.MainActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|uiMode|locale|fontScale|density"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|locale|fontScale|density"
+            android:resizeableActivity="true"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -57,6 +65,78 @@
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- A 線：快捷設置磁貼（調音／節拍器，點擊直達對應頁）。
+             ACTIVE_TILE=true 使 onStartListening 隨面板可見性綁定，
+             並允許 RouteEntry 以 requestListeningState 同步
+             active（目前模式）／inactive；TOGGLEABLE_TILE=false
+             如實宣告點擊為啟動動作而非開關。無需額外權限。 -->
+        <service
+            android:name=".platform.tile.TunerTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_tuner"
+            android:label="@string/tile_tuner_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="false" />
+        </service>
+        <service
+            android:name=".platform.tile.MetronomeTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_metronome"
+            android:label="@string/tile_metronome_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+            <meta-data
+                android:name="android.service.quicksettings.TOGGLEABLE_TILE"
+                android:value="false" />
+        </service>
+
+        <!-- A 線：Glance 桌面小部件（調音／節拍器雙入口直達）。
+             exported=true 供系統投遞 APPWIDGET_UPDATE；無需額外權限。 -->
+        <receiver
+            android:name=".platform.widget.AcousticWidgetReceiver"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/acoustic_widget_info" />
+        </receiver>
+
+        <!-- B 線（2026-12-11）：懸浮窗調音前台服務。類型 microphone
+             （Android 14+ 啟動時須已授 RECORD_AUDIO，權限
+             FOREGROUND_SERVICE_MICROPHONE 已於檔首宣告）；懸浮窗
+             本體另需 SYSTEM_ALERT_WINDOW 運行時授權（設定頁流程）。
+             exported=false：僅本 App 啟動，通知動作經 PendingIntent
+             回送本服務。 -->
+        <service
+            android:name=".service.OverlayTunerService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <!-- B 線（2026-12-11）：節拍器／Drone 背景播放前台服務。
+             類型 mediaPlayback（Android 14+ 規範，權限
+             FOREGROUND_SERVICE＋FOREGROUND_SERVICE_MEDIA_PLAYBACK
+             已於檔首宣告）；通知控制播放／停止。exported=false。 -->
+        <service
+            android:name=".service.PlaybackForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
     </application>
 </manifest>

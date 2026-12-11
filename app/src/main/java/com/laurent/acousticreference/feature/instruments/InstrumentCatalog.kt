@@ -113,9 +113,13 @@ object InstrumentCatalog {
     private fun parse(root: JSONObject): CatalogData? {
         val instrumentsJson = root.optJSONArray("instruments") ?: return null
         val instruments = ArrayList<Instrument>()
+        val seenIds = HashSet<String>()
         for (i in 0 until instrumentsJson.length()) {
             val obj = instrumentsJson.optJSONObject(i) ?: continue
-            instruments.add(parseInstrument(obj) ?: continue)
+            val inst = parseInstrument(obj) ?: continue
+            // id 重複保留首筆（與收藏／選中解析的 firstOrNull 口徑一致）。
+            if (!seenIds.add(inst.id)) continue
+            instruments.add(inst)
         }
         if (instruments.isEmpty()) return null
 
@@ -126,17 +130,25 @@ object InstrumentCatalog {
                 val obj = categoriesJson.optJSONObject(i) ?: continue
                 val id = obj.optString("id")
                 if (InstrumentCategory.entries.none { it.rawValue == id }) continue
+                val name = obj.optString("name")
+                if (name.isBlank()) continue
+                if (categories.any { it.category.rawValue == id }) continue
                 categories.add(
                     InstrumentCategoryEntry(
                         InstrumentCategory.fromRaw(id),
-                        obj.optString("name"),
+                        name,
                     )
                 )
             }
         }
 
         val guzheng = root.optJSONObject("guzheng")
+        // 古箏表驗證：調號只收單字母音名、半音偏移須為有限整數且在
+        // 一個八度內、定弦表只收非空音名字串；壞項丟棄不整表失敗。
         val keyOrder = guzheng?.optJSONArray("keyOrder")?.toStringList()
+            ?.filter { it.length == 1 && it[0] in 'A'..'G' }
+            ?.distinct()
+            ?.takeIf { it.isNotEmpty() }
             ?: listOf("D", "G", "C", "F", "A")
         val keySemitones = LinkedHashMap<String, Int>()
         val semitonesJson = guzheng?.optJSONObject("keySemitones")
@@ -144,7 +156,12 @@ object InstrumentCatalog {
             val keys = semitonesJson.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
-                keySemitones[key] = semitonesJson.optInt(key)
+                if (key.length != 1 || key[0] !in 'A'..'G') continue
+                val value = semitonesJson.opt(key) as? Number ?: continue
+                val semis = value.toDouble()
+                if (!semis.isFinite() || semis % 1.0 != 0.0) continue
+                if (semis < -12 || semis > 12) continue
+                keySemitones[key] = semis.toInt()
             }
         }
         val tunings = LinkedHashMap<String, List<String>>()
@@ -153,42 +170,72 @@ object InstrumentCatalog {
             val keys = tuningsJson.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
-                tunings[key] = tuningsJson.optJSONArray(key)?.toStringList() ?: emptyList()
+                if (key.length != 1 || key[0] !in 'A'..'G') continue
+                val notes = tuningsJson.optJSONArray(key)?.toStringList()
+                    ?.filter { it.isNotBlank() }
+                    ?: continue
+                if (notes.isEmpty()) continue
+                tunings[key] = notes
             }
         }
         return CatalogData(instruments, categories, keyOrder, keySemitones, tunings)
     }
 
+    /**
+     * 單筆樂器解析＋語義驗證（2026-12-11 補強；此前只擋空 id，
+     * 壞音域／未知類別／空名會直進目錄與檢測音域）。任一項不合
+     * 整筆丟棄（呼叫端逐筆容錯）：
+     * - id／name 非空白；category 須為已知 rawValue（不再靜默回落
+     *   CUSTOM 把內建樂器塞進自訂頁）；
+     * - transposition 須為整數且在 ±24 半音內（目錄實值 −21…+12）；
+     * - min/maxFrequency 須為有限正數、max > min，且在可聞／檢測
+     *   合理域內（10…20000 Hz，目錄實值 27.5…4200）；
+     * - refTargets 只收 note／label 皆非空的筆；stringNotes 只收
+     *   非空字串；isGuzheng／isCustom 型別不符退 false。
+     * 自訂樂器經 AppGraph 橋樑亦走本函數，同一驗證口徑。
+     */
     internal fun parseInstrument(obj: JSONObject): Instrument? {
-        val id = obj.optString("id")
+        val id = obj.optString("id").trim()
         if (id.isEmpty()) return null
+        val name = obj.optString("name").trim()
+        if (name.isEmpty()) return null
+        val categoryRaw = obj.optString("category")
+        val category = InstrumentCategory.entries
+            .firstOrNull { it.rawValue == categoryRaw } ?: return null
+        val transNumber = obj.opt("transposition") as? Number ?: return null
+        val transDouble = transNumber.toDouble()
+        if (!transDouble.isFinite() || transDouble % 1.0 != 0.0) return null
+        if (transDouble < -24 || transDouble > 24) return null
+        val minF = (obj.opt("minFrequency") as? Number)?.toDouble() ?: return null
+        val maxF = (obj.opt("maxFrequency") as? Number)?.toDouble() ?: return null
+        if (!minF.isFinite() || !maxF.isFinite()) return null
+        if (minF < 10.0 || maxF > 20000.0 || maxF <= minF) return null
         val refTargets = obj.optJSONArray("refTargets")?.let { array ->
             val list = ArrayList<InstrumentRefTarget>()
             for (i in 0 until array.length()) {
                 val item = array.optJSONObject(i) ?: continue
-                list.add(
-                    InstrumentRefTarget(
-                        note = item.optString("note"),
-                        label = item.optString("label"),
-                    )
-                )
+                val note = item.optString("note").trim()
+                val label = item.optString("label").trim()
+                if (note.isEmpty() || label.isEmpty()) continue
+                list.add(InstrumentRefTarget(note = note, label = label))
             }
             list.ifEmpty { null }
         }
         return Instrument(
             id = id,
-            category = InstrumentCategory.fromRaw(obj.optString("category")),
+            category = category,
             categoryLabel = obj.optString("categoryLabel"),
-            name = obj.optString("name"),
+            name = name,
             englishName = obj.optString("englishName"),
             keyName = obj.optString("keyName"),
-            transposition = obj.optInt("transposition"),
-            minFrequency = obj.optDouble("minFrequency", 0.0),
-            maxFrequency = obj.optDouble("maxFrequency", 0.0),
+            transposition = transDouble.toInt(),
+            minFrequency = minF,
+            maxFrequency = maxF,
             refTargets = refTargets,
-            stringNotes = obj.optJSONArray("stringNotes")?.toStringList(),
-            isGuzheng = obj.optBoolean("isGuzheng", false),
-            isCustom = obj.optBoolean("isCustom", false),
+            stringNotes = obj.optJSONArray("stringNotes")?.toStringList()
+                ?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() },
+            isGuzheng = obj.opt("isGuzheng") as? Boolean ?: false,
+            isCustom = obj.opt("isCustom") as? Boolean ?: false,
         )
     }
 
@@ -201,8 +248,10 @@ object InstrumentCatalog {
         obj.put("englishName", inst.englishName)
         obj.put("keyName", inst.keyName)
         obj.put("transposition", inst.transposition)
-        obj.put("minFrequency", inst.minFrequency)
-        obj.put("maxFrequency", inst.maxFrequency)
+        // 非有限音域以 0 落盤（org.json put(Double) 遇 NaN 拋錯），
+        // 回讀時 parseInstrument 驗證會丟棄該筆。
+        obj.put("minFrequency", if (inst.minFrequency.isFinite()) inst.minFrequency else 0.0)
+        obj.put("maxFrequency", if (inst.maxFrequency.isFinite()) inst.maxFrequency else 0.0)
         inst.refTargets?.let { targets ->
             val array = JSONArray()
             for (target in targets) {

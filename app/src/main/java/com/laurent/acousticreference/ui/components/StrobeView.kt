@@ -89,6 +89,15 @@ fun TunerStrobe(
         }
     }
 
+    // 冠標路徑恆定：快取復用，不逐幀分配（性能批）。
+    val crownPath = remember {
+        Path().apply {
+            moveTo(StrobeGeometry.CX.toFloat(), 13f)
+            lineTo((StrobeGeometry.CX - 3.6).toFloat(), 7f)
+            lineTo((StrobeGeometry.CX + 3.6).toFloat(), 7f)
+            close()
+        }
+    }
     val bandBitmap = rememberStrobeBandBitmap(palette)
     val litBitmapAccent = rememberStrobeLitBitmap(palette.accent)
     val litBitmapOk = rememberStrobeLitBitmap(palette.ok)
@@ -139,13 +148,7 @@ fun TunerStrobe(
                 // 頂部冠標（靜止參照，全不透明度獨立繪製於亮段
                 // 之後；iOS crownPath 同形。不烘進底帶位圖——
                 // 底帶以低 alpha 作圖，冠標會被一併淡化。）
-                val crown = Path().apply {
-                    moveTo(StrobeGeometry.CX.toFloat(), 13f)
-                    lineTo((StrobeGeometry.CX - 3.6).toFloat(), 7f)
-                    lineTo((StrobeGeometry.CX + 3.6).toFloat(), 7f)
-                    close()
-                }
-                drawPath(crown, color = palette.ok)
+                drawPath(crownPath, color = palette.ok)
                 // 中心轂（同錶盤轂色邏輯）。
                 drawCircle(
                     color = if (inTune) palette.ok else palette.needle,

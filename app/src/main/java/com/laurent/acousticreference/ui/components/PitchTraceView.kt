@@ -80,6 +80,14 @@ fun PitchTraceView(
         }
     }
 
+    // 每幀 Path／PathEffect 復用（性能批）：軌跡線、填充、待機波
+    // 共用同一組物件，draw 時 reset 重建，零逐幀分配。
+    val linePath = remember { Path() }
+    val fillPath = remember { Path() }
+    val dashEffect = remember {
+        androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4f, 4f))
+    }
+
     Box(
         modifier = modifier
             .clip(shape)
@@ -94,11 +102,11 @@ fun PitchTraceView(
     ) {
         Canvas(Modifier.fillMaxSize()) {
             if (hasSignal) {
-                drawTrace(samples, tolerance, frozen, palette)
+                drawTrace(samples, tolerance, frozen, palette, linePath, fillPath, dashEffect)
             } else {
                 @Suppress("UNUSED_EXPRESSION")
                 idleTimeSeconds // 訂閱待機時鐘（值變更才重繪）
-                drawIdleWave(idleTimeSeconds, tolerance, palette)
+                drawIdleWave(idleTimeSeconds, tolerance, palette, linePath, fillPath, dashEffect)
             }
         }
         Text(
@@ -147,6 +155,9 @@ private fun DrawScope.drawTrace(
     tolerance: Double,
     frozen: Boolean,
     palette: TunerPalette,
+    linePath: Path,
+    fillPath: Path,
+    dashEffect: androidx.compose.ui.graphics.PathEffect,
 ) {
     val w = size.width
     val h = size.height
@@ -167,25 +178,23 @@ private fun DrawScope.drawTrace(
         end = Offset(w, h / 2f),
         strokeWidth = 1f,
         alpha = 0.5f,
-        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4f, 4f)),
+        pathEffect = dashEffect,
     )
     val tEnd = last.timeSeconds
-    var segment = mutableListOf<Offset>()
+    // 分段串流寫入復用 Path（不建 segment 清單）：斷段時 flush 繪製。
+    var segmentCount = 0
+    var segmentFirstX = 0f
+    var segmentLastX = 0f
     var lastValid: TraceSample? = null
     fun flush() {
-        if (segment.size > 1) {
-            val line = Path().apply {
-                moveTo(segment[0].x, segment[0].y)
-                for (p in segment.drop(1)) lineTo(p.x, p.y)
-            }
-            val fill = Path().apply {
-                addPath(line)
-                lineTo(segment.last().x, h)
-                lineTo(segment.first().x, h)
-                close()
-            }
+        if (segmentCount > 1) {
+            fillPath.reset()
+            fillPath.addPath(linePath)
+            fillPath.lineTo(segmentLastX, h)
+            fillPath.lineTo(segmentFirstX, h)
+            fillPath.close()
             drawPath(
-                fill,
+                fillPath,
                 brush = Brush.verticalGradient(
                     colors = listOf(
                         palette.accent.copy(alpha = 0.023f),
@@ -197,13 +206,13 @@ private fun DrawScope.drawTrace(
                 ),
             )
             drawPath(
-                line,
+                linePath,
                 color = palette.accent,
                 alpha = if (frozen) 0.5f else 0.95f,
                 style = Stroke(width = 1.6f),
             )
         }
-        segment = mutableListOf()
+        segmentCount = 0
     }
     for (s in samples) {
         val c = s.cents
@@ -214,7 +223,17 @@ private fun DrawScope.drawTrace(
         val x = w - ((tEnd - s.timeSeconds) / TRACE_SPAN_SECONDS).toFloat() * w
         if (x < -4f) continue
         lastValid = s
-        segment.add(Offset(maxOf(0f, x), yFor(c, h)))
+        val px = maxOf(0f, x)
+        val py = yFor(c, h)
+        if (segmentCount == 0) {
+            linePath.reset()
+            linePath.moveTo(px, py)
+            segmentFirstX = px
+        } else {
+            linePath.lineTo(px, py)
+        }
+        segmentLastX = px
+        segmentCount++
     }
     flush()
     // 末端點（最新有效樣本）。
@@ -238,7 +257,14 @@ private fun DrawScope.drawTrace(
  * 可見度上調值）。x 以像素步進（iOS 以 point 步進，密度差異
  * 只影響波長的像素呈現，視覺等價）。
  */
-private fun DrawScope.drawIdleWave(ts: Double, tolerance: Double, palette: TunerPalette) {
+private fun DrawScope.drawIdleWave(
+    ts: Double,
+    tolerance: Double,
+    palette: TunerPalette,
+    linePath: Path,
+    fillPath: Path,
+    dashEffect: androidx.compose.ui.graphics.PathEffect,
+) {
     val w = size.width
     val h = size.height
     if (w <= 4f || h <= 4f) return
@@ -264,24 +290,23 @@ private fun DrawScope.drawIdleWave(ts: Double, tolerance: Double, palette: Tuner
         end = Offset(w, h / 2f),
         strokeWidth = 1f,
         alpha = 0.42f,
-        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4f, 4f)),
+        pathEffect = dashEffect,
     )
     val amp = h * 0.15 * (0.7 + 0.3 * sin(ts / 2.6))
-    val line = Path()
+    linePath.reset()
     val steps = maxOf(2, w.toInt())
     for (i in 0..steps) {
         val x = i.toFloat()
         val y = h / 2.0 +
             sin(x / 57.0 + ts / 0.9) * amp * 0.4 +
             sin(x / 23.0 - ts / 1.4) * amp * 0.18
-        if (i == 0) line.moveTo(x, y.toFloat()) else line.lineTo(x, y.toFloat())
+        if (i == 0) linePath.moveTo(x, y.toFloat()) else linePath.lineTo(x, y.toFloat())
     }
-    val fill = Path().apply {
-        addPath(line)
-        lineTo(w, h)
-        lineTo(0f, h)
-        close()
-    }
-    drawPath(fill, color = palette.accent, alpha = 0.10f)
-    drawPath(line, color = palette.accent, alpha = 0.45f, style = Stroke(width = 1.4f))
+    fillPath.reset()
+    fillPath.addPath(linePath)
+    fillPath.lineTo(w, h)
+    fillPath.lineTo(0f, h)
+    fillPath.close()
+    drawPath(fillPath, color = palette.accent, alpha = 0.10f)
+    drawPath(linePath, color = palette.accent, alpha = 0.45f, style = Stroke(width = 1.4f))
 }

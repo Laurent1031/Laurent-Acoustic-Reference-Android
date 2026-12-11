@@ -1,6 +1,7 @@
 package com.laurent.acousticreference.app
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -9,16 +10,21 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,7 +38,11 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -45,8 +55,14 @@ import com.laurent.acousticreference.feature.instruments.InstrumentLibraryScreen
 import com.laurent.acousticreference.feature.metronome.MetronomeScreen
 import com.laurent.acousticreference.feature.settings.SettingsScreen
 import com.laurent.acousticreference.feature.tuner.TunerScreen
+import com.laurent.acousticreference.platform.entry.RouteEntry
+import com.laurent.acousticreference.data.AppState
+import com.laurent.acousticreference.ui.layout.AppWindowLayout
+import com.laurent.acousticreference.ui.layout.rememberAppWindowLayout
 import com.laurent.acousticreference.ui.theme.AcousticReferenceTheme
+import com.laurent.acousticreference.ui.theme.CustomBackground
 import com.laurent.acousticreference.ui.theme.ThemePreference
+import com.laurent.acousticreference.ui.theme.TunerBackground
 
 /**
  * App 殼（整合批 2026-12-10）：單 Activity + Navigation Compose。
@@ -65,8 +81,11 @@ import com.laurent.acousticreference.ui.theme.ThemePreference
  *   即發起請求；被拒不自動重彈（落調音頁未運行提示態），離開
  *   調音頁停麥。
  * - 主題：Repository 的 themePreference 映射至 ThemePreference；
- *   CUSTOM（自訂背景）暫映射 System——Theme.kt 尚未消費自訂
- *   背景 token，列未決問題。
+ *   CUSTOM（自訂背景）2026-12-11 接通（色／圖＋亮度判讀）；
+ *   動態取色預設開、設定可關（判讀信號色恆不參與）。
+ * - 大屏（2026-12-11 折疊屏批）：最小邊 ≥600dp 改 NavigationRail
+ *   ＋四區雙欄／擴展佈局、標準頁放行橫屏；小屏維持底欄＋豎屏
+ *   鎖＋調音橫屏沉浸（寬高比路徑保留）。
  * - 導航標籤暫以預設語言 zh-TW 硬編碼；殼層文案入 L10n 字典
  *   待 i18n 線統一處理（各 Screen 內部文案自理）。
  * - 導航圖標為幾何線稿佔位（無 icons 依賴），待設計定稿替換。
@@ -74,6 +93,10 @@ import com.laurent.acousticreference.ui.theme.ThemePreference
 class MainActivity : ComponentActivity() {
 
     private lateinit var graph: AppGraph
+
+    // A 線：已開啟時外部入口（磁貼／小部件／Shortcuts）經 singleTop
+    // onNewIntent 送達的待切路由；殼層消費後清回 null。
+    private val pendingRoute = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,11 +106,21 @@ class MainActivity : ComponentActivity() {
             application = application,
             scope = lifecycleScope,
         )
-        val startRoute = intent?.getStringExtra("route")
-            ?.takeIf { it in setOf(Routes.TUNER, Routes.METRONOME) } ?: Routes.TUNER
+        val startRoute = RouteEntry.routeFrom(intent) ?: Routes.TUNER
         setContent {
-            AcousticShell(graph, startRoute)
+            AcousticShell(
+                graph = graph,
+                startRoute = startRoute,
+                pendingRoute = pendingRoute.value,
+                onPendingRouteConsumed = { pendingRoute.value = null },
+            )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        RouteEntry.routeFrom(intent)?.let { pendingRoute.value = it }
     }
 
     override fun onResume() {
@@ -108,17 +141,53 @@ private object Routes {
 }
 
 @Composable
-private fun AcousticShell(graph: AppGraph, startRoute: String = Routes.TUNER) {
-    val appState by graph.repository.state.collectAsState()
+private fun AcousticShell(
+    graph: AppGraph,
+    startRoute: String = Routes.TUNER,
+    pendingRoute: String? = null,
+    onPendingRouteConsumed: () -> Unit = {},
+) {
+    val appState by graph.repository.state.collectAsStateWithLifecycle()
     val themePreference = when (appState.themePreference) {
         AppTheme.SYSTEM -> ThemePreference.System
         AppTheme.LIGHT -> ThemePreference.Light
         AppTheme.DARK -> ThemePreference.Dark
         AppTheme.PIT -> ThemePreference.Pit
-        AppTheme.CUSTOM -> ThemePreference.System // 自訂背景未接 Theme，見類註
+        AppTheme.CUSTOM -> ThemePreference.Custom
     }
+    // CUSTOM 背景入參：色票／圖片＋亮度判定（圖片位元組訂閱鏡像流）。
+    val bgImageBytes by graph.repository.customBackgroundImageBytes
+        .collectAsStateWithLifecycle()
+    val customBackground = remember(
+        appState.themePreference, appState.bgKind, appState.bgColor, bgImageBytes,
+    ) {
+        if (appState.themePreference != AppTheme.CUSTOM) {
+            null
+        } else {
+            CustomBackground(
+                color = if (appState.bgKind == "color") {
+                    AppState.parseHexColor(appState.bgColor)?.let { hex ->
+                        Color(
+                            red = ((hex shr 16) and 0xFF) / 255f,
+                            green = ((hex shr 8) and 0xFF) / 255f,
+                            blue = (hex and 0xFF) / 255f,
+                        )
+                    }
+                } else {
+                    null
+                },
+                imageBytes = if (appState.bgKind == "image") bgImageBytes else null,
+                isLight = graph.repository.customBackgroundIsLight,
+            )
+        }
+    }
+    val windowLayout = rememberAppWindowLayout()
 
-    AcousticReferenceTheme(preference = themePreference) {
+    AcousticReferenceTheme(
+        preference = themePreference,
+        dynamicColor = appState.dynamicColorEnabled,
+        customBackground = customBackground,
+    ) {
         val navController = rememberNavController()
         val backStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = backStackEntry?.destination?.route ?: Routes.TUNER
@@ -126,64 +195,102 @@ private fun AcousticShell(graph: AppGraph, startRoute: String = Routes.TUNER) {
         // 豎屏鎖定策略（殼層定版，見類註）。
         val activity = LocalContext.current as? ComponentActivity
         // appMode 回寫（備份 mode 如實；冷啟動落點仍收斂調音）。
+        // A 線：同語義同步外部入口目前模式（磁貼 active／小部件高亮）。
         LaunchedEffect(currentRoute) {
             val mode = if (currentRoute == Routes.METRONOME) AppMode.METRONOME else AppMode.TUNER
             if (graph.repository.state.value.appMode != mode) {
                 graph.repository.update { it.copy(appMode = mode) }
             }
+            activity?.let { RouteEntry.recordLastRoute(it, mode.wire) }
         }
-        LaunchedEffect(currentRoute) {
-            activity?.requestedOrientation = if (currentRoute == Routes.TUNER) {
-                ActivityInfo.SCREEN_ORIENTATION_SENSOR
-            } else {
-                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        // A 線：外部入口直達（已開啟時 onNewIntent 送達）。
+        LaunchedEffect(pendingRoute) {
+            val target = pendingRoute ?: return@LaunchedEffect
+            if (target != currentRoute) {
+                navController.navigateTopLevel(target)
+            }
+            onPendingRouteConsumed()
+        }
+        // 方向策略：小屏標準頁鎖豎屏、調音放行（沉浸橫屏）；
+        // 大屏（折疊展開／平板）全區放行，雙欄佈局承接橫屏。
+        LaunchedEffect(currentRoute, windowLayout.isLargeScreen) {
+            activity?.requestedOrientation = when {
+                windowLayout.isLargeScreen ->
+                    ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                currentRoute == Routes.TUNER ->
+                    ActivityInfo.SCREEN_ORIENTATION_SENSOR
+                else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
         }
 
-        Scaffold(
-            bottomBar = {
-                NavigationBar {
-                    NavigationBarItem(
-                        selected = currentRoute == Routes.TUNER,
-                        onClick = { navController.navigateTopLevel(Routes.TUNER) },
-                        icon = { Icon(TunerIcon, contentDescription = null) },
-                        label = { Text(L10n.t("调音")) },
-                    )
-                    NavigationBarItem(
-                        selected = currentRoute == Routes.METRONOME,
-                        onClick = { navController.navigateTopLevel(Routes.METRONOME) },
-                        icon = { Icon(MetronomeIcon, contentDescription = null) },
-                        label = { Text(L10n.t("节拍器")) },
-                    )
-                    NavigationBarItem(
-                        selected = currentRoute == Routes.INSTRUMENTS,
-                        onClick = { navController.navigateTopLevel(Routes.INSTRUMENTS) },
-                        icon = { Icon(LibraryIcon, contentDescription = null) },
-                        label = { Text("樂器庫") },
-                    )
-                    NavigationBarItem(
-                        selected = currentRoute == Routes.SETTINGS,
-                        onClick = { navController.navigateTopLevel(Routes.SETTINGS) },
-                        icon = { Icon(SettingsIcon, contentDescription = null) },
-                        label = { Text(L10n.t("设置")) },
-                    )
+        // 背景層（主題漸層／CUSTOM 色圖）鋪滿全殼，四區共用；
+        // Scaffold 透明，導航欄保留 Material 表面色。
+        val navItems = listOf(
+            Triple(Routes.TUNER, TunerIcon, L10n.t("调音")),
+            Triple(Routes.METRONOME, MetronomeIcon, L10n.t("节拍器")),
+            Triple(Routes.INSTRUMENTS, LibraryIcon, "樂器庫"),
+            Triple(Routes.SETTINGS, SettingsIcon, L10n.t("设置")),
+        )
+        TunerBackground(modifier = Modifier.fillMaxSize()) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                if (windowLayout.isLargeScreen) {
+                    // 大屏：NavigationRail（M3 大屏慣例），底欄讓位雙欄。
+                    NavigationRail(modifier = Modifier.fillMaxHeight()) {
+                        navItems.forEach { (route, icon, label) ->
+                            NavigationRailItem(
+                                selected = currentRoute == route,
+                                onClick = { navController.navigateTopLevel(route) },
+                                icon = { Icon(icon, contentDescription = label) },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
                 }
-            },
-        ) { innerPadding ->
-            NavHost(
-                navController = navController,
-                startDestination = startRoute,
-                modifier = Modifier.padding(innerPadding),
-            ) {
-                composable(Routes.TUNER) { TunerDestination(graph) }
-                composable(Routes.METRONOME) {
-                    MetronomeScreen(viewModel = graph.metronomeViewModel)
-                }
-                composable(Routes.INSTRUMENTS) {
-                    InstrumentLibraryScreen(viewModel = graph.instrumentLibraryViewModel)
-                }
-                composable(Routes.SETTINGS) {
-                    SettingsScreen(viewModel = graph.settingsViewModel)
+                Scaffold(
+                    modifier = Modifier.weight(1f),
+                    containerColor = Color.Transparent,
+                    bottomBar = {
+                        if (!windowLayout.isLargeScreen) {
+                            NavigationBar {
+                                navItems.forEach { (route, icon, label) ->
+                                    NavigationBarItem(
+                                        selected = currentRoute == route,
+                                        onClick = { navController.navigateTopLevel(route) },
+                                        icon = { Icon(icon, contentDescription = label) },
+                                        label = { Text(label) },
+                                    )
+                                }
+                            }
+                        }
+                    },
+                ) { innerPadding ->
+                    NavHost(
+                        navController = navController,
+                        startDestination = startRoute,
+                        modifier = Modifier.padding(innerPadding),
+                    ) {
+                        composable(Routes.TUNER) {
+                            TunerDestination(graph, windowLayout)
+                        }
+                        composable(Routes.METRONOME) {
+                            MetronomeScreen(
+                                viewModel = graph.metronomeViewModel,
+                                windowLayout = windowLayout,
+                            )
+                        }
+                        composable(Routes.INSTRUMENTS) {
+                            InstrumentLibraryScreen(
+                                viewModel = graph.instrumentLibraryViewModel,
+                                windowLayout = windowLayout,
+                            )
+                        }
+                        composable(Routes.SETTINGS) {
+                            SettingsScreen(
+                                viewModel = graph.settingsViewModel,
+                                windowLayout = windowLayout,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -205,8 +312,11 @@ private fun androidx.navigation.NavHostController.navigateTopLevel(route: String
  * 「模式記憶」）；麥克風權限與自動開麥（見 MainActivity 類註）。
  */
 @Composable
-private fun TunerDestination(graph: AppGraph) {
-    val appState by graph.repository.state.collectAsState()
+private fun TunerDestination(
+    graph: AppGraph,
+    windowLayout: AppWindowLayout = AppWindowLayout.Compact,
+) {
+    val appState by graph.repository.state.collectAsStateWithLifecycle()
     val viewModel = remember(appState.tunerSettings, graph.useFakePitchSource) {
         graph.tunerViewModel()
     }
@@ -216,11 +326,15 @@ private fun TunerDestination(graph: AppGraph) {
         viewModel.setDisplayMode(appState.tunerDisplayMode.toFeatureDisplayMode())
     }
     // VM → Repository：頁內切換落盤（等值守衛在 update 前比較）。
-    LaunchedEffect(viewModel) {
-        viewModel.uiState.collect { ui ->
-            val dataMode = ui.displayMode.toDataDisplayMode()
-            if (graph.repository.state.value.tunerDisplayMode != dataMode) {
-                graph.repository.update { it.copy(tunerDisplayMode = dataMode) }
+    // lifecycle-aware：僅 STARTED 時收集（背景不空轉高頻 uiState）。
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(viewModel, lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.uiState.collect { ui ->
+                val dataMode = ui.displayMode.toDataDisplayMode()
+                if (graph.repository.state.value.tunerDisplayMode != dataMode) {
+                    graph.repository.update { it.copy(tunerDisplayMode = dataMode) }
+                }
             }
         }
     }
@@ -239,6 +353,7 @@ private fun TunerDestination(graph: AppGraph) {
         hasMicPermission = granted
         if (granted && graph.repository.state.value.autoMicOnEnter) {
             viewModel.setMicActive(true)
+            graph.maybeRunSelfCalibration()
         }
     }
     // 回前台重查權限（系統設定授權／撤銷後即時反映）。
@@ -258,6 +373,9 @@ private fun TunerDestination(graph: AppGraph) {
         if (graph.repository.state.value.autoMicOnEnter) {
             if (hasMicPermission) {
                 viewModel.setMicActive(true)
+                // 自校準觸發點：引擎運行中才有數據（AppGraph 內部
+                // 延遲＋去重＋30 天新鮮度判定）。
+                graph.maybeRunSelfCalibration()
             } else {
                 permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
@@ -267,7 +385,7 @@ private fun TunerDestination(graph: AppGraph) {
         onDispose { viewModel.setMicActive(false) }
     }
 
-    TunerScreen(viewModel = viewModel)
+    TunerScreen(viewModel = viewModel, windowLayout = windowLayout)
 }
 
 // MARK: - 導航圖標（幾何線稿佔位，待設計定稿）

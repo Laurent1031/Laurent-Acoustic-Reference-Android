@@ -10,6 +10,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,8 +19,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.selects.select
 
 private val Context.appDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "acoustic_reference"
@@ -37,10 +38,17 @@ private val Context.appDataStore: DataStore<Preferences> by preferencesDataStore
  * 下次變更自動重試（比照 iOS 返修批 7・C8）。所有狀態變更經 [update]
  * 在鎖內串行化，StateFlow 為唯一真源；引擎側不直接持有本類，
  * 由 UI 層單向同步（與 iOS 的 ContentView onChange 同構）。
+ *
+ * 落盤協程（2026-12-11 修「退出丟寫」）：寫入不掛 Activity 的
+ * lifecycleScope（退出／重建即取消、在途寫入遺失），改由
+ * Application 級（process 級）scope 上的**單一寫入協程**串行
+ * 消費兩條 conflated 通道（狀態快照／背景圖，最新值勝出、舊快照
+ * 自動被覆蓋不排隊）。單一消費者保證寫入順序與 update 順序一致，
+ * 不再需要序號守衛。process 被系統直接殺死時最後一筆仍可能遺失
+ * （平台固有限制），但正常退出／切背景／Activity 重建不丟。
  */
 class SettingsRepository(
     context: Context,
-    private val scope: CoroutineScope,
     private val instruments: InstrumentProvider = EmptyInstrumentProvider,
 ) {
     private val appContext: Context = context.applicationContext
@@ -52,16 +60,26 @@ class SettingsRepository(
     private val preImportBgFile = File(filesDir, "state-pre-import-bg.bin")
     private val corruptBackupDir = filesDir
 
-    private val writeMutex = Mutex()
-    // 落盤序號：舊快照不得後寫覆蓋新快照（協程搶鎖順序與 update 順序無關）。
-    private val persistSeq = java.util.concurrent.atomic.AtomicLong(0)
-    private var lastWrittenSeq = 0L
+    // 單一寫入協程的兩條 conflated 通道（見類註）：trySend 恆成功，
+    // 未消費的舊快照被新快照覆蓋，消費者永遠只寫最新值。
+    private val stateWrites = Channel<AppState>(Channel.CONFLATED)
+    private val bgWrites = Channel<BgWrite>(Channel.CONFLATED)
 
+    private class BgWrite(val data: ByteArray?)
+
+    /** 僅寫入協程讀寫（savePreImportSnapshot 讀取故 @Volatile）。 */
     @Volatile
     private var lastPersistedJson: String? = null
 
-    @Volatile
+    /** 僅寫入協程讀寫。 */
     private var lastBgDataWritten: ByteArray? = null
+
+    /**
+     * 自訂背景圖現值（分檔內容的記憶體鏡像，CUSTOM 主題 UI 消費）。
+     * 變更即發布（不等落盤完成），落盤由寫入協程隨後跟上。
+     */
+    private val _customBgImage = MutableStateFlow<ByteArray?>(null)
+    val customBackgroundImageBytes: StateFlow<ByteArray?> = _customBgImage.asStateFlow()
 
     private val _state: MutableStateFlow<AppState>
     val state: StateFlow<AppState> get() = _state.asStateFlow()
@@ -85,6 +103,20 @@ class SettingsRepository(
         lastPersistedJson = StateJson.encode(loaded)
         // 背景圖已寫值追蹤：分檔存在即其現值（首輪不重寫）。
         lastBgDataWritten = if (customBgFile.exists()) readBgBytes() else null
+        _customBgImage.value = lastBgDataWritten
+        startWriter()
+    }
+
+    /** 單一寫入協程：Application 級 scope（companion），不隨 Activity 退出取消。 */
+    private fun startWriter() {
+        appScope.launch {
+            while (true) {
+                select {
+                    stateWrites.onReceive { snapshot -> writeState(snapshot) }
+                    bgWrites.onReceive { write -> writeBackgroundImage(write.data) }
+                }
+            }
+        }
     }
 
     // MARK: - 載入與遷移
@@ -201,54 +233,57 @@ class SettingsRepository(
         persist(newState)
     }
 
+    /** 入隊最新快照（conflated：舊快照未寫即被覆蓋，單一消費者串行落盤）。 */
     private fun persist(snapshot: AppState) {
-        val seq = persistSeq.incrementAndGet()
-        scope.launch(Dispatchers.IO) {
-            writeMutex.withLock {
-                if (seq <= lastWrittenSeq) return@withLock // 已有更新快照落盤，丟棄舊寫。
-                val json = try {
-                    StateJson.encode(snapshot)
-                } catch (e: Exception) {
-                    return@withLock
-                }
-                if (json != lastPersistedJson) {
-                    try {
-                        dataStore.edit { it[KEY_STATE_JSON] = json }
-                        lastPersistedJson = json
-                        lastWrittenSeq = seq
-                    } catch (e: Exception) {
-                        // 寫入失敗保留 lastPersistedJson 舊值，下次變更自動重試同一內容。
-                    }
-                }
-            }
+        stateWrites.trySend(snapshot)
+    }
+
+    /** 寫入協程內執行：編碼＋DataStore 原子寫；失敗不標記，下次變更重試。 */
+    private suspend fun writeState(snapshot: AppState) {
+        val json = try {
+            StateJson.encode(snapshot)
+        } catch (e: Exception) {
+            return
+        }
+        if (json == lastPersistedJson) return
+        try {
+            dataStore.edit { it[KEY_STATE_JSON] = json }
+            lastPersistedJson = json
+        } catch (e: Exception) {
+            // 寫入失敗保留 lastPersistedJson 舊值，下次變更自動重試同一內容。
         }
     }
 
-    /** 背景圖分檔寫入：僅在圖本身變更時寫／刪；成功才標記（失敗下次 persist 背景時重試）。 */
+    /**
+     * 背景圖變更入口：先發布記憶體鏡像（UI 立即生效），再入隊落盤。
+     * 僅在圖本身變更時寫／刪分檔；成功才標記（失敗下次變更時重試）。
+     */
     private fun persistBackgroundImage(data: ByteArray?) {
-        scope.launch(Dispatchers.IO) {
-            writeMutex.withLock {
-                val current = lastBgDataWritten
-                val unchanged = (data == null && current == null) ||
-                    (data != null && current != null && data.contentEquals(current))
-                if (unchanged) return@withLock
-                try {
-                    if (data != null) {
-                        val tmp = File(filesDir, "custom-bg.bin.tmp")
-                        tmp.writeBytes(data)
-                        if (tmp.renameTo(customBgFile)) {
-                            lastBgDataWritten = data
-                        } else {
-                            tmp.delete()
-                        }
-                    } else {
-                        customBgFile.delete()
-                        if (!customBgFile.exists()) lastBgDataWritten = null
-                    }
-                } catch (e: Exception) {
-                    // 保留未標記，下次再試。
+        _customBgImage.value = data
+        bgWrites.trySend(BgWrite(data))
+    }
+
+    /** 寫入協程內執行：tmp＋rename 原子換檔。 */
+    private fun writeBackgroundImage(data: ByteArray?) {
+        val current = lastBgDataWritten
+        val unchanged = (data == null && current == null) ||
+            (data != null && current != null && data.contentEquals(current))
+        if (unchanged) return
+        try {
+            if (data != null) {
+                val tmp = File(filesDir, "custom-bg.bin.tmp")
+                tmp.writeBytes(data)
+                if (tmp.renameTo(customBgFile)) {
+                    lastBgDataWritten = data
+                } else {
+                    tmp.delete()
                 }
+            } else {
+                customBgFile.delete()
+                if (!customBgFile.exists()) lastBgDataWritten = null
             }
+        } catch (e: Exception) {
+            // 保留未標記，下次再試。
         }
     }
 
@@ -326,9 +361,9 @@ class SettingsRepository(
 
     // MARK: - 自訂背景（母本 themeMode=custom；僅 CUSTOM 主題下生效）
 
-    /** 目前背景圖（image 態）：分檔讀取；無圖回 null。 */
+    /** 目前背景圖（image 態）：記憶體鏡像；無圖回 null。UI 訂閱走 [customBackgroundImageBytes]。 */
     val customBackgroundImage: ByteArray?
-        get() = if (_state.value.bgKind == "image") readBgBytes() else null
+        get() = if (_state.value.bgKind == "image") _customBgImage.value else null
 
     /** 背景是否為淺色（相對亮度 > 0.18 → 淺色底深字）；無背景可判時回深色側（保守）。 */
     val customBackgroundIsLight: Boolean
@@ -338,11 +373,26 @@ class SettingsRepository(
                 AppState.hexLuminance(hex) > 0.18
             }
             "image" -> {
-                val bytes = readBgBytes() ?: return false
-                imageLuminance(bytes)?.let { it > 0.18 } ?: false
+                val bytes = _customBgImage.value ?: return false
+                cachedImageLuminance(bytes)?.let { it > 0.18 } ?: false
             }
             else -> false
         }
+
+    // 亮度快取：同一 ByteArray 實例只解碼一次（UI 重組頻繁讀取此值）。
+    @Volatile
+    private var luminanceCacheFor: ByteArray? = null
+
+    @Volatile
+    private var luminanceCacheValue: Double? = null
+
+    private fun cachedImageLuminance(bytes: ByteArray): Double? {
+        if (luminanceCacheFor === bytes) return luminanceCacheValue
+        val value = imageLuminance(bytes)
+        luminanceCacheFor = bytes
+        luminanceCacheValue = value
+        return value
+    }
 
     /** 圖片平均亮度：縮繪至 16×16，逐像素線性化後平均再加權（與 iOS imageLuminance 同式）。 */
     private fun imageLuminance(bytes: ByteArray): Double? {
@@ -398,9 +448,8 @@ class SettingsRepository(
         try {
             preImportFile.writeText(json)
             preImportBgFile.delete()
-            if (customBgFile.exists()) {
-                customBgFile.copyTo(preImportBgFile, overwrite = true)
-            }
+            // 用記憶體鏡像而非分檔：背景圖寫入可能尚在寫入協程佇列中。
+            _customBgImage.value?.let { preImportBgFile.writeBytes(it) }
         } catch (e: Exception) {
             // 存底失敗不阻塞匯入確認流程；還原入口以 hasPreImportSnapshot 為顯示門。
         }
@@ -410,18 +459,16 @@ class SettingsRepository(
     fun restorePreImportSnapshot(): Boolean {
         val text = try { preImportFile.readText() } catch (e: Exception) { return false }
         val snapshot = StateJson.decode(text) ?: return false
-        // 背景圖分檔先行復位（套用後的背景解析讀分檔）：無存底圖時移除現行圖。
-        try {
-            customBgFile.delete()
-            if (preImportBgFile.exists()) {
-                preImportBgFile.copyTo(customBgFile, overwrite = true)
-            }
+        // 背景圖經寫入協程復位（與其他寫入串行，不與在途寫競態）：
+        // 無存底圖時移除現行圖；記憶體鏡像即時發布。
+        val restoredBg = try {
+            if (preImportBgFile.exists()) preImportBgFile.readBytes() else null
         } catch (e: Exception) {
             return false
         }
-        lastBgDataWritten = readBgBytes()
         synchronized(this) { _state.value = snapshot }
         persist(snapshot)
+        persistBackgroundImage(restoredBg)
         return true
     }
 
@@ -520,9 +567,15 @@ class SettingsRepository(
 
     /** 組裝網頁版兼容備份 JSON（信封格式見 BackupExporter）。 */
     fun buildBackupJson(): String =
-        BackupExporter.buildJson(_state.value, readBgBytes())
+        BackupExporter.buildJson(_state.value, _customBgImage.value)
 
     companion object {
         private val KEY_STATE_JSON = stringPreferencesKey("state_v1_json")
+
+        /**
+         * Application 級（process 級）寫入 scope：不綁任何 Activity
+         * 生命週期，退出／重建不取消在途落盤（見類註「退出丟寫」）。
+         */
+        private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }

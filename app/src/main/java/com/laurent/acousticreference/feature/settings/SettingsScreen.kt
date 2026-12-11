@@ -1,9 +1,15 @@
 package com.laurent.acousticreference.feature.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -13,10 +19,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.semantics.Role
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.laurent.acousticreference.feature.tuner.PitchMath
+import com.laurent.acousticreference.ui.layout.AppWindowLayout
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -37,8 +52,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,7 +62,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.laurent.acousticreference.data.AppLanguage
 import com.laurent.acousticreference.data.AppState
 import com.laurent.acousticreference.data.AppTheme
@@ -59,6 +78,7 @@ import com.laurent.acousticreference.data.NoiseGateProfile
 import com.laurent.acousticreference.data.PitchMode
 import com.laurent.acousticreference.data.Temperament
 import com.laurent.acousticreference.data.TunerDisplayMode
+import com.laurent.acousticreference.service.OverlayTunerService
 
 /**
  * 設定頁（Material 3 原生組件；規格書 §3.1 對照：設定列表＝ListItem＋Switch、
@@ -76,16 +96,17 @@ import com.laurent.acousticreference.data.TunerDisplayMode
 fun SettingsScreen(
     viewModel: SettingsViewModel,
     modifier: Modifier = Modifier,
+    windowLayout: AppWindowLayout = AppWindowLayout.Compact,
 ) {
-    val state by viewModel.state.collectAsState()
-    val instruments by viewModel.instruments.collectAsState()
-    val pendingPlan by viewModel.pendingImportPlan.collectAsState()
-    val importError by viewModel.importError.collectAsState()
-    val hasPreImport by viewModel.hasPreImportSnapshot.collectAsState()
-    val currentIcon by viewModel.currentIcon.collectAsState()
-    val iconError by viewModel.iconSwitchError.collectAsState()
-    val bgImageError by viewModel.backgroundImageError.collectAsState()
-    val exportError by viewModel.exportError.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val instruments by viewModel.instruments.collectAsStateWithLifecycle()
+    val pendingPlan by viewModel.pendingImportPlan.collectAsStateWithLifecycle()
+    val importError by viewModel.importError.collectAsStateWithLifecycle()
+    val hasPreImport by viewModel.hasPreImportSnapshot.collectAsStateWithLifecycle()
+    val currentIcon by viewModel.currentIcon.collectAsStateWithLifecycle()
+    val iconError by viewModel.iconSwitchError.collectAsStateWithLifecycle()
+    val bgImageError by viewModel.backgroundImageError.collectAsStateWithLifecycle()
+    val exportError by viewModel.exportError.collectAsStateWithLifecycle()
 
     // 語言真源在 AppState；UI 層單向同步進 L10n 服務（與 iOS ContentView onChange 同構）。
     LaunchedEffect(state.language) { L10n.updateLanguage(state.language) }
@@ -106,12 +127,104 @@ fun SettingsScreen(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let { viewModel.onBackgroundImagePicked(it) } }
 
-    LazyColumn(
+    // MARK: B 線最小接線（2026-12-11）：懸浮窗調音開關＋通知授權。
+    // 流程：開開關 → 麥克風權限（microphone 前台服務前提）→
+    // 懸浮窗授權（Settings.canDrawOverlays／跳系統授權頁）→ 啟動
+    // OverlayTunerService；任一步被拒即中止並回落開關。授權狀態
+    // 於回前台時重查（系統設定改授權後即時反映）。
+    val context = LocalContext.current
+    val overlayRunning by OverlayTunerService.isRunning.collectAsStateWithLifecycle()
+    var micGranted by remember { mutableStateOf(OverlayTunerService.hasMicPermission(context)) }
+    var overlayGranted by remember {
+        mutableStateOf(OverlayTunerService.canDrawOverlays(context))
+    }
+    var notificationsGranted by remember {
+        mutableStateOf(
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED,
+        )
+    }
+    var pendingOverlayStart by remember { mutableStateOf(false) }
+    var micRequested by remember { mutableStateOf(false) }
+    var overlayRequested by remember { mutableStateOf(false) }
+
+    fun refreshPermissionStates() {
+        micGranted = OverlayTunerService.hasMicPermission(context)
+        overlayGranted = OverlayTunerService.canDrawOverlays(context)
+        notificationsGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        micGranted = granted
+        if (!granted) pendingOverlayStart = false
+    }
+    val overlayPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) {
+        overlayGranted = OverlayTunerService.canDrawOverlays(context)
+        if (!overlayGranted) pendingOverlayStart = false
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted -> notificationsGranted = granted }
+
+    val activity = context as? ComponentActivity
+    DisposableEffect(activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) refreshPermissionStates()
+        }
+        activity?.lifecycle?.addObserver(observer)
+        onDispose { activity?.lifecycle?.removeObserver(observer) }
+    }
+
+    LaunchedEffect(pendingOverlayStart, micGranted, overlayGranted) {
+        if (!pendingOverlayStart) return@LaunchedEffect
+        when {
+            !micGranted -> if (!micRequested) {
+                micRequested = true
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+            !overlayGranted -> if (!overlayRequested) {
+                overlayRequested = true
+                overlayPermissionLauncher.launch(
+                    OverlayTunerService.overlayPermissionIntent(context),
+                )
+            }
+            else -> {
+                pendingOverlayStart = false
+                OverlayTunerService.start(context)
+            }
+        }
+    }
+
+    // 大屏適配：擴展寬（≥840dp）雙列網格；其餘單列且限寬置中
+    // （折疊展開中屏不橫貫全屏）。同一內容 lambda，列數參數化。
+    val gridColumns = if (windowLayout.useExpandedColumns) 2 else 1
+    Box(
         modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(gridColumns),
+        modifier = Modifier
+            .fillMaxSize()
+            .widthIn(max = if (gridColumns == 2) 1280.dp else 760.dp),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item { SectionTitle(L10n.t("校音与节拍偏好")) }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            SectionTitle(L10n.t("校音与节拍偏好"))
+        }
 
         // MARK: 組一：樂器／音高顯示／A4
         item {
@@ -259,7 +372,9 @@ fun SettingsScreen(
             }
         }
 
-        item { SectionTitle(L10n.t("系统设置")) }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            SectionTitle(L10n.t("系统设置"))
+        }
 
         // MARK: 語言
         item {
@@ -293,6 +408,12 @@ fun SettingsScreen(
                         )
                     }
                 }
+                SwitchRow(
+                    title = L10n.t("动态取色 · Material You"),
+                    sub = L10n.t("跟随壁纸生成界面色彩；关闭后使用品牌蓝。准音等判读信号色不受影响"),
+                    checked = state.dynamicColorEnabled,
+                    onCheckedChange = { viewModel.setDynamicColor(it) },
+                )
                 GlassOpacityRow(
                     value = state.glassOpacity,
                     onCommit = { viewModel.setGlassOpacity(it) },
@@ -386,6 +507,57 @@ fun SettingsScreen(
             }
         }
 
+        // MARK: B 線最小接線（2026-12-11）：懸浮窗調音＋通知授權
+        // （安卓獨有；iOS 無對照。文案源串未入 i18n 字典前經
+        // L10n.t 回源串，待 i18n 線收錄。）
+        item {
+            SettingsCard {
+                SwitchRow(
+                    title = L10n.t("悬浮窗调音"),
+                    sub = when {
+                        overlayRunning -> L10n.t("运行中 · 在其他应用上方显示音高与音分，可拖动")
+                        !overlayGranted -> L10n.t("开启时将引导授予「显示在其他应用上方」权限")
+                        else -> L10n.t("在其他应用上方显示音高与音分，可拖动")
+                    },
+                    checked = overlayRunning || pendingOverlayStart,
+                    onCheckedChange = { wantOn ->
+                        if (wantOn) {
+                            micRequested = false
+                            overlayRequested = false
+                            refreshPermissionStates()
+                            pendingOverlayStart = true
+                        } else {
+                            pendingOverlayStart = false
+                            OverlayTunerService.stop(context)
+                        }
+                    },
+                )
+                LabelRow(
+                    title = L10n.t("播放通知"),
+                    sub = if (notificationsGranted) {
+                        L10n.t("节拍器与 Drone 背景播放时显示控制通知")
+                    } else {
+                        L10n.t("未授权时背景播放通知仅出现在系统前台服务入口")
+                    },
+                )
+                if (!notificationsGranted) {
+                    Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Button(
+                            onClick = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notificationPermissionLauncher.launch(
+                                        Manifest.permission.POST_NOTIFICATIONS,
+                                    )
+                                }
+                            },
+                        ) {
+                            Text(L10n.t("允许通知"))
+                        }
+                    }
+                }
+            }
+        }
+
         // MARK: 數據備份
         item {
             SettingsCard {
@@ -437,6 +609,7 @@ fun SettingsScreen(
                 }
             }
         }
+    }
     }
 
     // MARK: 選擇器彈出層（ModalBottomSheet，規格書 §3.1）
@@ -599,8 +772,8 @@ fun SettingsScreen(
 
 private enum class SheetKind { PRIMARY_INSTRUMENT, LANGUAGE, DRONE_TIMBRE, JUST_TONIC }
 
-/** 純律主音音名（與 PitchMath.noteNames 同值；階段 2 核心落地後改共用同一表）。 */
-private val NOTE_NAMES_PC = listOf("C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B")
+/** 純律主音音名：共用 PitchMath 唯一音名表（合併批後不再自持副本）。 */
+private val NOTE_NAMES_PC: List<String> get() = PitchMath.noteNames
 
 /** 容差選項（比照 iOS 審計修復）：固定三檔之外，現值若為匯入帶入的任意值（如 2.5），動態插入一檔令選中態如實對應生效值。 */
 private fun toleranceOptions(current: Double): List<Pair<Double, String>> {
@@ -658,12 +831,21 @@ private fun SwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    // 單一語義節點（此前整列 clickable＋Switch 自帶節點＝雙節點，
+    // 輔助技術讀到兩個開關、點按可能雙重觸發）：整列 toggleable
+    // 承載 Role.Switch，Switch 本體 onCheckedChange=null 只作視覺。
     ListItem(
         headlineContent = { Text(title) },
         supportingContent = sub?.let { { Text(it) } },
-        trailingContent = { Switch(checked = checked, onCheckedChange = onCheckedChange) },
+        trailingContent = { Switch(checked = checked, onCheckedChange = null) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable { onCheckedChange(!checked) },
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            ),
     )
 }
 
@@ -685,7 +867,9 @@ private fun PickerRow(
             )
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clickable(onClick = onClick),
     )
 }
 
@@ -709,6 +893,7 @@ private fun <T> SegmentedRow(
                     selected = value == selected,
                     onClick = { onSelect(value) },
                     shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                    modifier = Modifier.heightIn(min = 48.dp),
                 ) { Text(label, maxLines = 1) }
             }
         }
@@ -848,10 +1033,12 @@ private fun BackgroundColorDialog(onDismiss: () -> Unit, onPick: (String) -> Uni
         text = {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 palette.forEach { hex ->
+                    // 觸控目標 48dp（此前 44dp 命中、36dp 視覺）：
+                    // 外框 48、內縮 6，色塊視覺維持 36dp。
                     androidx.compose.foundation.layout.Box(
                         modifier = Modifier
-                            .size(44.dp)
-                            .padding(4.dp)
+                            .size(48.dp)
+                            .padding(6.dp)
                             .clickable { onPick(hex) },
                     ) {
                         Card(

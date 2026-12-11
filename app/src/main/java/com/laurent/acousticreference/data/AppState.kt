@@ -30,6 +30,13 @@ data class AppState(
     val appMode: AppMode = AppMode.TUNER,
     val tunerDisplayMode: TunerDisplayMode = TunerDisplayMode.NEEDLE,
     val themePreference: AppTheme = AppTheme.SYSTEM,
+    /**
+     * Material You 動態取色（Laurent 2026-12-11 定版：預設開啟）。
+     * 僅影響 Material ColorScheme 容器／表面色；判讀信號色
+     * （準音綠／偏高橙／針色，TunerPalette）恆不參與。關閉回品牌藍。
+     * PIT／CUSTOM 主題恆走各自方案，不受此開關影響。舊存檔缺欄退 true。
+     */
+    val dynamicColorEnabled: Boolean = true,
     /** 顯示語言（母本 state.lang，預設 zh-TW）。 */
     val language: AppLanguage = AppLanguage.ZH_TW,
     /** 玻璃不透明度（母本 state.glassAlpha，8–96、預設 50；安卓映射為玻璃強度，規格書 §2 #17）。 */

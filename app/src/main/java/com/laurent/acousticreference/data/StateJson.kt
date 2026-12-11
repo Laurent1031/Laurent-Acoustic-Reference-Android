@@ -35,6 +35,7 @@ object StateJson {
         o.put("appMode", state.appMode.wire)
         o.put("tunerDisplayMode", state.tunerDisplayMode.wire)
         o.put("themePreference", state.themePreference.wire)
+        o.put("dynamicColorEnabled", state.dynamicColorEnabled)
         o.put("language", state.language.wire)
         o.put("glassOpacity", state.glassOpacity)
         o.put("primaryInstrumentId", state.primaryInstrumentId)
@@ -80,6 +81,8 @@ object StateJson {
                 ?: d.tunerDisplayMode,
             themePreference = AppTheme.fromWire(o.optStringOrNull("themePreference"))
                 ?: d.themePreference,
+            dynamicColorEnabled = o.optBooleanOrNull("dynamicColorEnabled")
+                ?: d.dynamicColorEnabled,
             language = AppLanguage.fromWire(o.optStringOrNull("language")) ?: d.language,
             glassOpacity = AppState.clampGlass(o.optIntOrNull("glassOpacity") ?: d.glassOpacity),
             // 主樂器缺欄時以 selectedInstrumentId 為遷移預設（iOS 同式）。
@@ -101,8 +104,10 @@ object StateJson {
 
     fun encodeTunerSettings(s: TunerSettings): JSONObject {
         val o = JSONObject()
-        o.put("a4", s.a4)
-        o.put("toleranceCents", s.toleranceCents)
+        // 非有限數防線：org.json put(Double) 遇 NaN／Infinity 拋
+        // JSONException，整份落盤會靜默失敗——編碼端先鉗回合法域。
+        o.put("a4", TunerSettings.clampA4(s.a4))
+        o.put("toleranceCents", TunerSettings.clampTolerance(s.toleranceCents))
         o.put("damping", s.damping.wire)
         o.put("noiseGate", s.noiseGate.wire)
         o.put("temperament", s.temperament.wire)
@@ -231,8 +236,10 @@ object StateJson {
         o.put("englishName", inst.englishName)
         o.put("keyName", inst.keyName)
         o.put("transposition", inst.transposition)
-        o.put("minFrequency", inst.minFrequency)
-        o.put("maxFrequency", inst.maxFrequency)
+        // 非有限音域不得令整份 encode 拋錯（見 encodeTunerSettings 註）；
+        // 壞值以 0 落盤，解碼端再以 min>0 判準丟棄該筆。
+        o.put("minFrequency", inst.minFrequency.finiteOr(0.0))
+        o.put("maxFrequency", inst.maxFrequency.finiteOr(0.0))
         inst.refTargets?.let { targets ->
             o.put("refTargets", JSONArray().apply {
                 targets.forEach { t ->
@@ -254,7 +261,9 @@ object StateJson {
         val id = o.optStringOrNull("id")?.takeIf { it.isNotEmpty() } ?: return null
         val minF = o.optDoubleOrNull("minFrequency") ?: return null
         val maxF = o.optDoubleOrNull("maxFrequency") ?: return null
-        if (maxF <= minF) return null
+        // NaN 比較恆 false，只查 maxF<=minF 擋不住非有限數（optDoubleOrNull
+        // 已擋，此處再明文守 min>0 的語義域）。
+        if (minF <= 0.0 || maxF <= minF) return null
         val targets = o.optJSONArray("refTargets")?.let { arr ->
             (0 until arr.length()).mapNotNull { i ->
                 arr.optJSONObject(i)?.let { t ->
@@ -290,15 +299,23 @@ internal fun JSONObject.optStringOrNull(key: String): String? =
 
 internal fun JSONObject.optIntOrNull(key: String): Int? =
     when (val v = if (has(key) && !isNull(key)) opt(key) else null) {
-        is Number -> v.toInt()
+        // 非有限／超 Int 域的浮點不得靜默截斷成 0 或飽和值，退該欄預設。
+        is Number -> v.toDouble().takeIf {
+            it.isFinite() && it >= Int.MIN_VALUE.toDouble() && it <= Int.MAX_VALUE.toDouble()
+        }?.toInt()
         else -> null
     }
 
 internal fun JSONObject.optDoubleOrNull(key: String): Double? =
     when (val v = if (has(key) && !isNull(key)) opt(key) else null) {
-        is Number -> v.toDouble()
+        // NaN／Infinity 一律視為壞值（退預設），不進狀態。
+        is Number -> v.toDouble().takeIf { it.isFinite() }
         else -> null
     }
+
+/** 編碼端消毒：非有限數回落 fallback，保證 org.json put(Double) 不拋錯。 */
+internal fun Double.finiteOr(fallback: Double): Double =
+    if (isFinite()) this else fallback
 
 internal fun JSONObject.optBooleanOrNull(key: String): Boolean? =
     if (has(key) && !isNull(key)) opt(key) as? Boolean else null
@@ -318,7 +335,11 @@ internal fun JSONObject.optIntList(key: String): List<Int>? {
     val out = ArrayList<Int>(arr.length())
     for (i in 0 until arr.length()) {
         val v = arr.opt(i) as? Number ?: return null
-        out.add(v.toInt())
+        val d = v.toDouble()
+        if (!d.isFinite() || d < Int.MIN_VALUE.toDouble() || d > Int.MAX_VALUE.toDouble()) {
+            return null
+        }
+        out.add(d.toInt())
     }
     return out
 }

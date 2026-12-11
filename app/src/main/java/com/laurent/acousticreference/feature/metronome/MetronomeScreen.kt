@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -43,7 +44,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,6 +69,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.laurent.acousticreference.ui.layout.AppWindowLayout
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
@@ -86,8 +88,12 @@ import kotlin.math.abs
  * 對照 iOS 返修批 3/7 的拆分）。
  */
 @Composable
-fun MetronomeScreen(viewModel: MetronomeViewModel, modifier: Modifier = Modifier) {
-    val state by viewModel.state.collectAsState()
+fun MetronomeScreen(
+    viewModel: MetronomeViewModel,
+    modifier: Modifier = Modifier,
+    windowLayout: AppWindowLayout = AppWindowLayout.Compact,
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
     var showEditor by remember { mutableStateOf(false) }
     var openPanel by remember { mutableStateOf<MetroPanel?>(null) }
     var showSavePreset by remember { mutableStateOf(false) }
@@ -109,9 +115,71 @@ fun MetronomeScreen(viewModel: MetronomeViewModel, modifier: Modifier = Modifier
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val compact = maxHeight < 660.dp
+        val compact = maxHeight < 660.dp && !windowLayout.isLargeScreen
         val contentWidth = maxWidth - 32.dp
-        Column(
+        if (windowLayout.useDualPane || windowLayout.isTabletop) {
+            // 大屏雙欄（折疊展開／平板）：左舞台（提示／預備拍／圓點／
+            // 錶盤推子）、右控制（步進／編輯／預置／bento／START）；
+            // 桌面姿態同雙欄（節拍器控制列不需上下分區，雙欄即可達）。
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 24.dp)
+                    .padding(top = 12.dp, bottom = 16.dp)
+                    .onKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                        when (event.key) {
+                            Key.DirectionUp -> { viewModel.stepBpm(1); true }
+                            Key.DirectionDown -> { viewModel.stepBpm(-1); true }
+                            Key.PageUp -> { viewModel.stepBpm(10); true }
+                            Key.PageDown -> { viewModel.stepBpm(-10); true }
+                            else -> false
+                        }
+                    },
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1.15f).fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    HintRow(viewModel, state, compact = false)
+                    ControlRow(viewModel, state, compact = false)
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        BeatDotsRow(
+                            viewModel, state,
+                            contentWidthDp = maxWidth.value,
+                            compact = false,
+                        )
+                    }
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        StageRow(viewModel, compact = false, onTapNumber = { showEditor = true })
+                    }
+                }
+                if (windowLayout.verticalHingeWidthDp > 0f) {
+                    Spacer(Modifier.width(windowLayout.verticalHingeWidthDp.dp))
+                }
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(9.dp),
+                ) {
+                    Spacer(Modifier.weight(1f))
+                    SteppersRow(viewModel)
+                    if (showEditor) {
+                        BpmEditorRow(viewModel, onClose = { showEditor = false })
+                    }
+                    TempoPresetRow(viewModel, state)
+                    BentoGrid(
+                        state = state,
+                        compact = false,
+                        onPanel = { openPanel = it },
+                        onGrouping = { showGrouping = true },
+                        onResetAccents = { viewModel.resetAccents() },
+                    )
+                    StartButton(viewModel, state, compact = false)
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        } else Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 16.dp)
@@ -215,19 +283,24 @@ enum class MetroPanel { SIGNATURE, SUBDIVISION, TIMBRE, PRESET, RAMP }
 @Composable
 private fun HintRow(viewModel: MetronomeViewModel, state: MetronomeUiState, compact: Boolean) {
     val isCountIn = state.displayIsCountIn && state.isPlaying
-    Text(
-        text = viewModel.hintText(),
-        fontSize = 12.sp, fontWeight = FontWeight.Medium,
-        color = if (isCountIn) MaterialTheme.colorScheme.tertiary
-            else MaterialTheme.colorScheme.onSurfaceVariant,
-        textAlign = TextAlign.Center,
-        maxLines = 1,
+    // 觸控目標 ≥48dp（此前高 20/26dp）：文字垂直置中於 48dp 命中區。
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxWidth()
-            .height(if (compact) 20.dp else 26.dp)
+            .heightIn(min = 48.dp)
             .clickable { viewModel.hintTapped() }
             .semantics { contentDescription = "节拍提示" },
-    )
+    ) {
+        Text(
+            text = viewModel.hintText(),
+            fontSize = 12.sp, fontWeight = FontWeight.Medium,
+            color = if (isCountIn) MaterialTheme.colorScheme.tertiary
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+        )
+    }
 }
 
 // MARK: - 預備拍／TAP 列
@@ -241,7 +314,7 @@ private fun ControlRow(viewModel: MetronomeViewModel, state: MetronomeUiState, c
         Surface(
             shape = RoundedCornerShape(50),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.height(36.dp),
+            modifier = Modifier.height(48.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -263,7 +336,7 @@ private fun ControlRow(viewModel: MetronomeViewModel, state: MetronomeUiState, c
             shape = RoundedCornerShape(50),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier
-                .height(36.dp)
+                .height(48.dp)
                 .clickable { viewModel.tapTempo(System.nanoTime() / 1_000_000.0) },
         ) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
@@ -314,7 +387,7 @@ private fun BeatDotCell(
     compact: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val pulse by viewModel.pulseRender.collectAsState()
+    val pulse by viewModel.pulseRender.collectAsStateWithLifecycle()
     val accent = MaterialTheme.colorScheme.primary
     val base = when (lvl) { 3 -> 44f; 2 -> 40f; 1 -> 35f; else -> 31f }
     val diameter = minOf(base, maxOf(24f, slotDp - 10f))
@@ -430,7 +503,11 @@ private fun StageRow(
     onTapNumber: () -> Unit,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val dialCap = if (maxHeight >= 320.dp) 248.dp else 208.dp
+        val dialCap = when {
+            maxWidth >= 480.dp && maxHeight >= 320.dp -> 320.dp
+            maxHeight >= 320.dp -> 248.dp
+            else -> 208.dp
+        }
         val dialSize = minOf(dialCap, maxOf(72.dp, minOf(maxHeight, (maxWidth.value * 0.56f).dp)))
         Row(
             modifier = Modifier.fillMaxSize(),
@@ -451,8 +528,8 @@ private fun BpmDialView(
     size: androidx.compose.ui.unit.Dp,
     onTapNumber: () -> Unit,
 ) {
-    val state by viewModel.state.collectAsState()
-    val dial by viewModel.dial.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val dial by viewModel.dial.collectAsStateWithLifecycle()
     val accent = MaterialTheme.colorScheme.primary
     val ratio = (state.settings.bpm - MetronomeSettings.BPM_MIN).toFloat() /
         (state.settings.bpmMaxNow - MetronomeSettings.BPM_MIN)
@@ -640,8 +717,8 @@ private fun BpmFaderView(
     railHeight: androidx.compose.ui.unit.Dp,
     modifier: Modifier = Modifier,
 ) {
-    val state by viewModel.state.collectAsState()
-    val dial by viewModel.dial.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val dial by viewModel.dial.collectAsStateWithLifecycle()
     val railH = maxOf(36.dp, railHeight - 36.dp)
     val fillH = maxOf(14.dp, railH * dial.faderRatio.toFloat())
 
@@ -786,7 +863,7 @@ private fun HoldRepeatButton(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = modifier
-            .height(40.dp)
+            .height(48.dp)
             .pointerInput(Unit) {
                 detectTapGestures(
                     onPress = {
@@ -806,7 +883,7 @@ private fun HoldRepeatButton(
 
 @Composable
 private fun BpmEditorRow(viewModel: MetronomeViewModel, onClose: () -> Unit) {
-    val state by viewModel.state.collectAsState()
+    val state by viewModel.state.collectAsStateWithLifecycle()
     var text by remember { mutableStateOf(state.settings.bpm.toString()) }
     var startBpm by remember { mutableStateOf(state.settings.bpm) }
     LaunchedEffect(Unit) {
@@ -886,11 +963,11 @@ private fun BentoGrid(
                     value = "${s.beatsPerBar}/${s.beatUnit}" + if (s.isDottedBeat) " ♩." else "",
                     compact = compact,
                 ) { onPanel(MetroPanel.SIGNATURE) }
+                // 不寫死 size：IconButton 預設觸控目標 48dp（此前 32dp 過小）。
                 IconButton(
                     onClick = onResetAccents,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .size(32.dp)
                         .semantics { contentDescription = "重置重音" },
                 ) {
                     Icon(Icons.Filled.Refresh, contentDescription = null,
@@ -952,7 +1029,9 @@ private fun TileButton(
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier.clickable { onClick() },
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clickable { onClick() },
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 8.dp),
@@ -981,7 +1060,7 @@ private fun WideMenuRow(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .height(if (compact) 38.dp else 42.dp)
+                .heightIn(min = 48.dp)
                 .padding(horizontal = 14.dp),
         ) {
             Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium,
@@ -1021,7 +1100,7 @@ private fun StartButton(viewModel: MetronomeViewModel, state: MetronomeUiState, 
         colors = ButtonDefaults.buttonColors(containerColor = accent),
         modifier = Modifier
             .fillMaxWidth()
-            .height(if (compact) 46.dp else 52.dp),
+            .height(if (compact) 48.dp else 52.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {

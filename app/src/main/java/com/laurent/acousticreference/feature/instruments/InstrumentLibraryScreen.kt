@@ -1,5 +1,6 @@
 package com.laurent.acousticreference.feature.instruments
 
+import com.laurent.acousticreference.feature.tuner.PitchMath
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
@@ -11,13 +12,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.laurent.acousticreference.ui.layout.AppWindowLayout
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
@@ -48,7 +55,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,12 +83,13 @@ fun InstrumentLibraryScreen(
     viewModel: InstrumentLibraryViewModel,
     onSelected: (Instrument) -> Unit = {},
     modifier: Modifier = Modifier,
+    windowLayout: AppWindowLayout = AppWindowLayout.Compact,
 ) {
-    val storeState by viewModel.store.state.collectAsState()
-    val tab by viewModel.tab.collectAsState()
-    val query by viewModel.searchQuery.collectAsState()
-    val form by viewModel.form.collectAsState()
-    val toast by viewModel.toast.collectAsState()
+    val storeState by viewModel.store.state.collectAsStateWithLifecycle()
+    val tab by viewModel.tab.collectAsStateWithLifecycle()
+    val query by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val form by viewModel.form.collectAsStateWithLifecycle()
+    val toast by viewModel.toast.collectAsStateWithLifecycle()
     val snackbarHost = remember { SnackbarHostState() }
     var pendingDelete by remember { mutableStateOf<Instrument?>(null) }
 
@@ -94,46 +101,52 @@ fun InstrumentLibraryScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
         if (form != null) {
-            CustomInstrumentForm(
-                form = form!!,
-                viewModel = viewModel,
-            )
+            // 大屏表單限寬置中，不橫貫全屏。
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                CustomInstrumentForm(
+                    form = form!!,
+                    viewModel = viewModel,
+                    modifier = Modifier.widthIn(max = 640.dp),
+                )
+            }
+        } else if (windowLayout.useDualPane || windowLayout.isTabletop) {
+            // 大屏雙欄：左分類側欄、右搜尋＋清單（擴展寬雙列網格）。
+            Row(modifier = Modifier.fillMaxSize()) {
+                CategoryRail(tab) { viewModel.setTab(it) }
+                if (windowLayout.verticalHingeWidthDp > 0f) {
+                    Spacer(Modifier.width(windowLayout.verticalHingeWidthDp.dp))
+                }
+                Column(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    SearchField(query) { viewModel.setSearchQuery(it) }
+                    InstrumentGrid(
+                        viewModel = viewModel,
+                        storeState = storeState,
+                        tab = tab,
+                        query = query,
+                        columns = if (windowLayout.useExpandedColumns) 2 else 1,
+                        onSelected = onSelected,
+                        onDeleteRequest = { pendingDelete = it },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         } else {
             Column(modifier = Modifier.fillMaxSize()) {
                 CategoryTabs(tab) { viewModel.setTab(it) }
                 SearchField(query) { viewModel.setSearchQuery(it) }
-                val visible = viewModel.visibleInstruments()
-                LazyColumn(modifier = Modifier.weight(1f)) {
-                    items(visible, key = { it.id }) { inst ->
-                        InstrumentRow(
-                            inst = inst,
-                            isSelected = inst.id == storeState.selectedInstrumentId,
-                            isFavorite = viewModel.store.isFavorite(inst.id),
-                            keyLabel = viewModel.store.keyLabel(inst),
-                            onSelect = {
-                                viewModel.selectInstrument(inst.id)
-                                onSelected(inst)
-                            },
-                            onToggleFavorite = { viewModel.toggleFavorite(inst.id) },
-                            onEdit = { viewModel.openForm(inst) },
-                            onDelete = { pendingDelete = inst },
-                        )
-                    }
-                    if (tab == InstrumentCategory.CUSTOM && query.isEmpty()) {
-                        item {
-                            OutlinedButton(
-                                onClick = { viewModel.openForm(null) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                            ) {
-                                Icon(Icons.Filled.Add, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("新增自订乐器")
-                            }
-                        }
-                    }
-                }
+                InstrumentGrid(
+                    viewModel = viewModel,
+                    storeState = storeState,
+                    tab = tab,
+                    query = query,
+                    columns = 1,
+                    onSelected = onSelected,
+                    onDeleteRequest = { pendingDelete = it },
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
         SnackbarHost(
@@ -163,6 +176,96 @@ fun InstrumentLibraryScreen(
                 TextButton(onClick = { pendingDelete = null }) { Text("取消") }
             },
         )
+    }
+}
+
+/**
+ * 樂器清單網格：小屏／中屏單列、擴展寬雙列（同一實現，列數參數化）。
+ * 新增鈕恆跨滿列寬。
+ */
+@Composable
+private fun InstrumentGrid(
+    viewModel: InstrumentLibraryViewModel,
+    storeState: InstrumentsState,
+    tab: InstrumentCategory,
+    query: String,
+    columns: Int,
+    onSelected: (Instrument) -> Unit,
+    onDeleteRequest: (Instrument) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val visible = viewModel.visibleInstruments()
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(columns),
+        modifier = modifier,
+    ) {
+        items(visible, key = { it.id }) { inst ->
+            InstrumentRow(
+                inst = inst,
+                isSelected = inst.id == storeState.selectedInstrumentId,
+                isFavorite = viewModel.store.isFavorite(inst.id),
+                keyLabel = viewModel.store.keyLabel(inst),
+                onSelect = {
+                    viewModel.selectInstrument(inst.id)
+                    onSelected(inst)
+                },
+                onToggleFavorite = { viewModel.toggleFavorite(inst.id) },
+                onEdit = { viewModel.openForm(inst) },
+                onDelete = { onDeleteRequest(inst) },
+            )
+        }
+        if (tab == InstrumentCategory.CUSTOM && query.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                OutlinedButton(
+                    onClick = { viewModel.openForm(null) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("新增自订乐器")
+                }
+            }
+        }
+    }
+}
+
+/** 大屏分類側欄（取代小屏橫向 Tab 列；每項觸控目標 ≥48dp）。 */
+@Composable
+private fun CategoryRail(
+    selected: InstrumentCategory,
+    onSelect: (InstrumentCategory) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .width(168.dp)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        InstrumentCatalog.categories.forEach { entry ->
+            val isSelected = entry.category == selected
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clickable { onSelect(entry.category) }
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text(
+                    text = entry.name,
+                    fontSize = 14.sp,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+        }
     }
 }
 
@@ -291,9 +394,10 @@ private fun InstrumentRow(
 private fun CustomInstrumentForm(
     form: CustomInstrumentFormState,
     viewModel: InstrumentLibraryViewModel,
+    modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .imePadding()
@@ -402,7 +506,7 @@ private fun TranspositionDropdown(
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
             modifier = Modifier
                 .fillMaxWidth()
-                .menuAnchor(),
+                .menuAnchor(androidx.compose.material3.MenuAnchorType.PrimaryNotEditable),
         )
         ExposedDropdownMenu(
             expanded = expanded,
@@ -443,7 +547,7 @@ private fun CategoryDropdown(
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
             modifier = Modifier
                 .fillMaxWidth()
-                .menuAnchor(),
+                .menuAnchor(androidx.compose.material3.MenuAnchorType.PrimaryNotEditable),
         )
         ExposedDropdownMenu(
             expanded = expanded,

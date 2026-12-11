@@ -827,6 +827,30 @@ class MetronomeViewModel(
         }
     }
 
+    /**
+     * VM 銷毀收尾（2026-12-11 補）：此前無 onCleared，遷移至
+     * ViewModelProvider 後銷毀會留下——未落盤的 debounce 設定
+     * （600 ms 窗）、仍在跑的調度播放、player 上指向本 VM 的
+     * 回調、watchdog/toast job。逐項收尾；viewModelScope 本身
+     * 由框架取消，不在此重複。
+     * 註：現行 AppGraph 手動建構 VM 不觸發 onCleared，本函數為
+     * 正規生命週期路徑的正確收尾，不改變現行行為。
+     */
+    override fun onCleared() {
+        flushPersist()
+        watchdogJob?.cancel()
+        watchdogJob = null
+        toastJob?.cancel()
+        toastJob = null
+        player.onBeatVisual = null
+        player.onRampFinished = null
+        player.onRampChanged = null
+        player.onBpmChanged = null
+        player.cancelRamp()
+        player.stop()
+        super.onCleared()
+    }
+
     private fun uptimeSec(): Double = System.nanoTime() / 1_000_000_000.0
 
     private fun Double.roundToIntCompat(): Int =

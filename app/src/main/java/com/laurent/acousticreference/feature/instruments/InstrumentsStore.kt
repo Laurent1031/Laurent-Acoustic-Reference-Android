@@ -1,5 +1,6 @@
 package com.laurent.acousticreference.feature.instruments
 
+import com.laurent.acousticreference.feature.tuner.PitchMath
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,9 +41,22 @@ class InstrumentsStore(
     private val _state = MutableStateFlow(InstrumentsState())
     val state: StateFlow<InstrumentsState> = _state.asStateFlow()
 
+    /**
+     * 原子化更新（2026-12-11）：讀—改—寫—序列化—persist 全程在
+     * 同一鎖內串行。此前 transform 讀舊值、persist 在鎖外讀現值，
+     * 併發更新（UI 線程操作 vs Repository 橋樑 restore）可令舊
+     * 快照後 persist 覆蓋新快照，或 toggle 基於過期收藏清單計算。
+     * 等值不 persist（冪等守衛，防橋樑回環空轉）。
+     */
+    private val lock = Any()
+
     private fun update(transform: (InstrumentsState) -> InstrumentsState) {
-        _state.value = transform(_state.value)
-        persist(serialize())
+        synchronized(lock) {
+            val next = transform(_state.value)
+            if (next == _state.value) return
+            _state.value = next
+            persist(serialize(next))
+        }
     }
 
     // MARK: - 查詢
@@ -90,7 +104,6 @@ class InstrumentsStore(
 
     fun selectInstrument(id: String) {
         if (instrument(id) == null) return
-        if (_state.value.selectedInstrumentId == id) return
         update { it.copy(selectedInstrumentId = id) }
     }
 
@@ -107,25 +120,42 @@ class InstrumentsStore(
     // MARK: - 收藏（母本 toggleFavoriteInstrument）
 
     fun toggleFavorite(id: String): FavoriteToggleOutcome {
-        val favorites = _state.value.favoriteIds
-        return if (favorites.contains(id)) {
-            // 至少保留 1 個（不變量）。
-            if (favorites.size <= 1) return FavoriteToggleOutcome.REJECTED_MINIMUM
-            update { it.copy(favoriteIds = favorites - id) }
-            FavoriteToggleOutcome.REMOVED
-        } else {
-            update { it.copy(favoriteIds = favorites + id) }
-            FavoriteToggleOutcome.ADDED
+        // 結局在 update 的鎖內基於最新收藏清單判定（原子化，見 lock 註）。
+        var outcome = FavoriteToggleOutcome.ADDED
+        update { s ->
+            val favorites = s.favoriteIds
+            when {
+                favorites.contains(id) && favorites.size <= 1 -> {
+                    // 至少保留 1 個（不變量）。
+                    outcome = FavoriteToggleOutcome.REJECTED_MINIMUM
+                    s
+                }
+                favorites.contains(id) -> {
+                    outcome = FavoriteToggleOutcome.REMOVED
+                    s.copy(favoriteIds = favorites - id)
+                }
+                else -> {
+                    outcome = FavoriteToggleOutcome.ADDED
+                    s.copy(favoriteIds = favorites + id)
+                }
+            }
         }
+        return outcome
     }
 
     /** 收藏排序：新序必須是現有收藏的同一集合，否則忽略（母本防手勢狀態漂移）。 */
     fun reorderFavorites(newOrder: List<String>) {
-        val current = _state.value.favoriteIds
-        if (newOrder.size != current.size) return
-        if (newOrder.toSet() != current.toSet()) return
-        if (newOrder == current) return
-        update { it.copy(favoriteIds = newOrder) }
+        update { s ->
+            val current = s.favoriteIds
+            if (newOrder.size != current.size ||
+                newOrder.toSet() != current.toSet() ||
+                newOrder == current
+            ) {
+                s
+            } else {
+                s.copy(favoriteIds = newOrder)
+            }
+        }
     }
 
     /**
@@ -184,10 +214,15 @@ class InstrumentsStore(
             isGuzheng = false,
             isCustom = true,
         )
-        val customs = _state.value.customInstruments
-        val idx = if (editingId != null) customs.indexOfFirst { it.id == editingId } else -1
-        update {
-            it.copy(
+        update { s ->
+            // 索引在鎖內基於最新清單計算（原子化，見 lock 註）。
+            val customs = s.customInstruments
+            val idx = if (editingId != null) {
+                customs.indexOfFirst { it.id == editingId }
+            } else {
+                -1
+            }
+            s.copy(
                 customInstruments = if (idx >= 0) {
                     customs.toMutableList().also { list -> list[idx] = inst }
                 } else {
@@ -204,20 +239,21 @@ class InstrumentsStore(
      * 若為目前選中樂器，選回目錄第一種；主樂器指向它時退回選中樂器。
      */
     fun deleteCustomInstrument(id: String) {
-        val s = _state.value
-        var favorites = s.favoriteIds - id
-        if (favorites.isEmpty()) {
-            favorites = InstrumentsState.DEFAULT_FAVORITES.filter { instrument(it) != null }
-        }
-        val selected = if (s.selectedInstrumentId == id) {
-            InstrumentCatalog.builtins[0].id
-        } else {
-            s.selectedInstrumentId
-        }
-        val primary = if (s.primaryInstrumentId == id) selected else s.primaryInstrumentId
-        update {
-            it.copy(
-                customInstruments = it.customInstruments.filterNot { inst -> inst.id == id },
+        update { s ->
+            // 全部派生值在鎖內基於最新狀態計算（原子化，見 lock 註）。
+            var favorites = s.favoriteIds - id
+            if (favorites.isEmpty()) {
+                favorites = InstrumentsState.DEFAULT_FAVORITES
+                    .filter { fid -> fid != id && instrument(fid) != null }
+            }
+            val selected = if (s.selectedInstrumentId == id) {
+                InstrumentCatalog.builtins[0].id
+            } else {
+                s.selectedInstrumentId
+            }
+            val primary = if (s.primaryInstrumentId == id) selected else s.primaryInstrumentId
+            s.copy(
+                customInstruments = s.customInstruments.filterNot { inst -> inst.id == id },
                 favoriteIds = favorites,
                 selectedInstrumentId = selected,
                 primaryInstrumentId = primary,
@@ -269,14 +305,19 @@ class InstrumentsStore(
             }
             s = s.copy(favoriteIds = favorites, guzhengFavMigrationDone = true)
         }
-        _state.value = s
-        persist(serialize())
+        synchronized(lock) {
+            _state.value = s
+            persist(serialize(s))
+        }
     }
 
     /** 恢復出廠預設（樂器庫部分）：遷移旗標直接立起（出廠收藏不含古箏，遷移為空操作）。 */
     fun resetToFactoryDefaults() {
-        _state.value = InstrumentsState(guzhengFavMigrationDone = true)
-        persist(serialize())
+        synchronized(lock) {
+            val defaults = InstrumentsState(guzhengFavMigrationDone = true)
+            _state.value = defaults
+            persist(serialize(defaults))
+        }
     }
 
     // MARK: - 序列化（供數據層落盤／備份互通）
@@ -288,8 +329,9 @@ class InstrumentsStore(
      * guzhengKey 在 iOS 不入主存檔（僅小組件快照），此處一併存出供
      * 安卓前台服務／小組件讀取，讀入時缺欄退回 "D"。
      */
-    fun serialize(): String {
-        val s = _state.value
+    fun serialize(): String = serialize(_state.value)
+
+    private fun serialize(s: InstrumentsState): String {
         val root = JSONObject()
         root.put("favoriteInstrumentIds", JSONArray(s.favoriteIds))
         val customs = JSONArray()
@@ -316,10 +358,13 @@ class InstrumentsStore(
                 }
             }
             val customs = ArrayList<Instrument>()
+            val seenCustomIds = HashSet<String>()
             root.optJSONArray("customInstruments")?.let { array ->
                 for (i in 0 until array.length()) {
                     val obj = array.optJSONObject(i) ?: continue
-                    InstrumentCatalog.parseInstrument(obj)?.let { customs.add(it) }
+                    val inst = InstrumentCatalog.parseInstrument(obj) ?: continue
+                    if (!seenCustomIds.add(inst.id)) continue
+                    customs.add(inst)
                 }
             }
             InstrumentsState(

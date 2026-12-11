@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 小部件選擇器預覽：深色底＋雙入口卡的靜態構圖（與實際版面同構）。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="220dp"
+    android:height="130dp"
+    android:viewportWidth="220"
+    android:viewportHeight="130">
+    <path
+        android:pathData="M24,2 L196,2 A22,22 0 0,1 218,24 L218,106 A22,22 0 0,1 196,128 L24,128 A22,22 0 0,1 2,106 L2,24 A22,22 0 0,1 24,2 Z"
+        android:fillColor="#FF101418" />
+    <path
+        android:pathData="M16,16 L96,16 L96,24 L16,24 Z"
+        android:fillColor="#FFF2F5F8" />
+    <path
+        android:pathData="M16,30 L72,30 L72,35 L16,35 Z"
+        android:fillColor="#FF9AA7B4" />
+    <path
+        android:pathData="M30,48 L90,48 A14,14 0 0,1 104,62 L104,100 A14,14 0 0,1 90,114 L30,114 A14,14 0 0,1 16,100 L16,62 A14,14 0 0,1 30,48 Z"
+        android:fillColor="#FF1B2430"
+        android:strokeColor="#FF0A84FF"
+        android:strokeWidth="2" />
+    <path
+        android:pathData="M134,48 L190,48 A14,14 0 0,1 204,62 L204,100 A14,14 0 0,1 190,114 L134,114 A14,14 0 0,1 120,100 L120,62 A14,14 0 0,1 134,48 Z"
+        android:fillColor="#FF1B2430" />
+    <!-- 調音錶盤（左卡，放大平移） -->
+    <path
+        android:pathData="M43,92 A17,17 0 0,1 77,92"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M60,92 L69,76"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round" />
+    <!-- 節拍器機身（右卡） -->
+    <path
+        android:pathData="M155,62 L169,62 L177,100 L147,100 Z"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M162,96 L170,70"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round" />
+</vector>

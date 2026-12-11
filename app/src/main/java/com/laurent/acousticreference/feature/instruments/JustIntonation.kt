@@ -1,5 +1,7 @@
 package com.laurent.acousticreference.feature.instruments
 
+import com.laurent.acousticreference.feature.tuner.PitchMath
+import com.laurent.acousticreference.feature.tuner.Temperament
 import kotlin.math.log2
 import kotlin.math.pow
 
@@ -43,7 +45,7 @@ object JustIntonation {
      * 與 [PitchMath.temperamentOffsetCents] 同式。
      */
     fun offsetCents(targetMidi: Int, tonicPc: Int): Double =
-        PitchMath.temperamentOffsetCents(targetMidi, Temperament.JUST, tonicPc)
+        PitchMath.temperamentOffsetCents(targetMidi, Temperament.Just, tonicPc)
 
     /** 純律目標頻率：平均律頻率 × 2^(偏移/1200)（供 Drone／參考音修正）。 */
     fun adjustedFrequency(equalFrequency: Double, targetMidi: Int, tonicPc: Int): Double =

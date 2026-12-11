@@ -3,4 +3,15 @@
     <string name="app_name">LAURENT · Acoustic Reference</string>
     <string name="shortcut_tuner">調音</string>
     <string name="shortcut_metronome">節拍器</string>
+    <!-- A 線（磁貼／小部件）：系統入口文案走資源，隨系統語言；
+         預設值繁體中文與 App 預設語言一致。 -->
+    <string name="tile_tuner_label">調音</string>
+    <string name="tile_tuner_subtitle">開啟調音</string>
+    <string name="tile_metronome_label">節拍器</string>
+    <string name="tile_metronome_subtitle">開啟節拍器</string>
+    <string name="tile_state_current">目前模式</string>
+    <string name="tile_state_open">點按開啟</string>
+    <string name="widget_title">LAURENT</string>
+    <string name="widget_subtitle">Acoustic Reference</string>
+    <string name="widget_description">調音與節拍器快速入口</string>
 </resources>

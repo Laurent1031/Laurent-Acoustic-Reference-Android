@@ -92,6 +92,13 @@ fun TunerGauge(
     }
 
     val staticBitmap = rememberGaugeStaticBitmap(palette, tolerance)
+    // 每幀 Path 復用（性能批）：容差帶只隨容差變、快取一份；
+    // 偏差弧每幀 reset 重建同一 Path，不再逐幀分配。
+    val bandPath = remember(tolerance) {
+        GaugeGeometry.arcPathInto(Path(), -tolerance.coerceIn(0.0, 50.0),
+            tolerance.coerceIn(0.0, 50.0), GaugeGeometry.R - 1)
+    }
+    val deviationPath = remember { Path() }
 
     Box(modifier = modifier.aspectRatio(320f / 190f)) {
         // 靜態層：刻度／標籤／冠標（預繪製位圖）。
@@ -116,7 +123,10 @@ fun TunerGauge(
             val ox = (size.width - 320f * s) / 2f
             val oy = (size.height - 190f * s) / 2f
             withTransform({ translate(ox, oy); scale(s, s) }) {
-                drawBandAndArc(displayCents, micActive, inTune, tolerance, palette)
+                drawBandAndArc(
+                    displayCents, micActive, inTune, tolerance, palette,
+                    bandPath, deviationPath,
+                )
             }
         }
         // 針層（graphicsLayer 旋轉，樞軸＝轂心分數坐標）。
@@ -228,21 +238,26 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBandAndArc(
     inTune: Boolean,
     tolerance: Double,
     palette: TunerPalette,
+    bandPath: Path,
+    deviationPath: Path,
 ) {
-    val tol = tolerance.coerceIn(0.0, 50.0)
     val clamped = cents.coerceIn(-50.0, 50.0)
-    // 容差帶：r−1、線寬 3.5、ok 色（運行 0.5／停 0.3）。
+    // 容差帶：r−1、線寬 3.5、ok 色（運行 0.5／停 0.3）；路徑快取復用。
     drawPath(
-        path = GaugeGeometry.arcPath(-tol, tol, GaugeGeometry.R - 1),
+        path = bandPath,
         color = palette.ok,
         alpha = if (micActive) 0.5f else 0.3f,
         style = Stroke(width = 3.5f),
     )
     // 偏差弧：0→clamped、r−1、線寬 4.2；|c| ≤ 0.6 或未運行隱藏。
+    // 路徑物件復用：reset 後重建點列，零逐幀分配。
     if (micActive && abs(clamped) > 0.6) {
         val color = if (inTune) palette.ok else if (clamped > 0) palette.sharp else palette.accent
         drawPath(
-            path = GaugeGeometry.arcPath(minOf(0.0, clamped), maxOf(0.0, clamped), GaugeGeometry.R - 1),
+            path = GaugeGeometry.arcPathInto(
+                deviationPath, minOf(0.0, clamped), maxOf(0.0, clamped),
+                GaugeGeometry.R - 1,
+            ),
             color = color,
             alpha = if (inTune) 0.75f else 0.52f,
             style = Stroke(width = 4.2f),
@@ -350,9 +365,12 @@ private object GaugeGeometry {
         )
     }
 
-    /** 弧線以 0.5¢ 步進取樣成折線（iOS arcPath 同法）。 */
-    fun arcPath(c0: Double, c1: Double, radius: Double): Path {
-        val path = Path()
+    /**
+     * 弧線以 0.5¢ 步進取樣成折線（iOS arcPath 同法），寫入呼叫端
+     * 提供的 [path]（先 reset）——每幀復用同一物件，零分配。
+     */
+    fun arcPathInto(path: Path, c0: Double, c1: Double, radius: Double): Path {
+        path.reset()
         val steps = maxOf(1, ceil(abs(c1 - c0) / 0.5).toInt())
         for (i in 0..steps) {
             val c = c0 + (c1 - c0) * i / steps

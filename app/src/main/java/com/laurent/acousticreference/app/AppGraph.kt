@@ -30,10 +30,15 @@ import com.laurent.acousticreference.platform.DataStoreCalibrationStore
 import com.laurent.acousticreference.platform.DeviceInfo
 import com.laurent.acousticreference.platform.DeviceProfileRepository
 import com.laurent.acousticreference.platform.ResolvedProfile
+import com.laurent.acousticreference.platform.SelfCalibrator
+import com.laurent.acousticreference.service.PlaybackForegroundService
+import com.laurent.acousticreference.service.ServiceGraph
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -73,7 +78,24 @@ class AppGraph(
 
     // MARK: - 設備檔案（platform 層組裝：探取 → 解析 → 供引擎參數與震動檔位）
 
-    val profileRepository = DeviceProfileRepository(DataStoreCalibrationStore(appContext))
+    private val calibrationStore = DataStoreCalibrationStore(appContext)
+
+    val profileRepository = DeviceProfileRepository(calibrationStore)
+
+    /**
+     * 自校準（2026-12-11 接線，此前 SelfCalibrator 從未實例化）：
+     * 引擎運行中才有延遲／DSP 數據，故不在啟動時空跑——由殼層在
+     * 調音開麥後呼叫 [maybeRunSelfCalibration] 觸發（見該函數）。
+     * 渲染自檢（RenderSelfCheck）未注入，玻璃欄位維持檔案值。
+     */
+    lateinit var selfCalibrator: SelfCalibrator
+        private set
+
+    @Volatile
+    private var selfCalibrationDone = false
+
+    @Volatile
+    private var selfCalibrationInFlight = false
 
     @Volatile
     var resolvedProfile: ResolvedProfile? = null
@@ -120,7 +142,7 @@ class AppGraph(
         // 目錄先行：Repository 的健全化與 Store 的 restore 都依賴它。
         InstrumentCatalog.load(appContext)
 
-        repository = SettingsRepository(appContext, scope, CatalogInstrumentProvider)
+        repository = SettingsRepository(appContext, CatalogInstrumentProvider)
         // i18n 接線：初始化本地化服務並與 Repository 語言單向同步。
         L10n.init(appContext)
         L10n.updateLanguage(repository.state.value.language)
@@ -132,6 +154,7 @@ class AppGraph(
         }
 
         sharedEngine = SharedAudioEngine(TunerAudioEngine(appContext))
+        selfCalibrator = SelfCalibrator(sharedEngine.engine, calibrationStore)
         sharedEngine.tuningParamsProvider = {
             resolvedProfile?.let { profileRepository.audioTuningParams(it) }
                 ?: AudioTuningParams()
@@ -180,6 +203,48 @@ class AppGraph(
 
         startBridges()
         resolveDeviceProfile()
+
+        // B 線最小接線（2026-12-11）：登記本圖供懸浮窗／前台播放
+        // 兩 Service 共用同一引擎與播放器（見 service/ServiceGraph）；
+        // 並啟動播放→前台服務橋樑（節拍器／Drone 任一播放中即拉起
+        // mediaPlayback 前台服務＋通知控制，皆停即收）。
+        ServiceGraph.graph = this
+        startPlaybackForegroundBridge()
+    }
+
+    // MARK: - B 線：播放→前台服務橋樑（2026-12-11 最小接線）
+
+    /** 橋樑快照：只含影響通知文案／存亡的欄位，distinct 後才動作。 */
+    private data class PlaybackSnapshot(
+        val metronomePlaying: Boolean,
+        val bpm: Int,
+        val dronePlaying: Boolean,
+        val droneTimbreWire: String,
+    )
+
+    private fun startPlaybackForegroundBridge() {
+        scope.launch {
+            combine(
+                metronomePlayer.isPlaying,
+                dronePlayer.state,
+                metronomeViewModel.state,
+            ) { metronomePlaying, drone, metronomeUi ->
+                PlaybackSnapshot(
+                    metronomePlaying = metronomePlaying,
+                    bpm = metronomeUi.settings.bpm,
+                    dronePlaying = drone.isPlaying,
+                    droneTimbreWire = drone.timbre.wire,
+                )
+            }.distinctUntilChanged().collect { snapshot ->
+                // Drone 頻率不入快照：音高跟隨逐幀改頻不刷新通知
+                // （文案頻率為拉起／組合變更當刻值），防通知洪水。
+                if (snapshot.metronomePlaying || snapshot.dronePlaying) {
+                    PlaybackForegroundService.start(appContext)
+                } else {
+                    PlaybackForegroundService.stop(appContext)
+                }
+            }
+        }
     }
 
     // MARK: - 調音 ViewModel（設定鍵變了才重建；舊源先停）
@@ -278,6 +343,41 @@ class AppGraph(
         scope.launch {
             val info = DeviceInfo.probe(appContext)
             resolvedProfile = profileRepository.resolve(info)
+        }
+    }
+
+    /**
+     * 自校準觸發點（殼層在調音開麥後呼叫）：本 process 只成功跑
+     * 一次；已有 30 天內校準記錄則跳過。延遲 1.5 s 等引擎運行
+     * 穩定（時間戳估算需運行中採樣）；引擎未運行／無可落值時
+     * 不標記完成，下次開麥再試。落值後重解析設備檔案令其生效。
+     */
+    fun maybeRunSelfCalibration() {
+        if (selfCalibrationDone || selfCalibrationInFlight) return
+        if (!::selfCalibrator.isInitialized) return
+        selfCalibrationInFlight = true
+        scope.launch {
+            try {
+                delay(1500)
+                val info = DeviceInfo.probe(appContext)
+                val stored = calibrationStore.load(info.deviceKey)
+                val freshMs = 30L * 24 * 60 * 60 * 1000
+                if (stored != null &&
+                    System.currentTimeMillis() - stored.calibratedAtEpochMs < freshMs
+                ) {
+                    selfCalibrationDone = true
+                    return@launch
+                }
+                val outcome = selfCalibrator.run(info)
+                if (outcome.savedToStore) {
+                    selfCalibrationDone = true
+                    resolvedProfile = profileRepository.resolve(info)
+                }
+            } catch (e: Exception) {
+                // 自校準失敗不影響調音本體；下次開麥重試。
+            } finally {
+                selfCalibrationInFlight = false
+            }
         }
     }
 
