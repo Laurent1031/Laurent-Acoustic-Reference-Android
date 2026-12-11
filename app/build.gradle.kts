@@ -1,3 +1,5 @@
+import java.util.Base64
+
 // 草稿 — 待 Android SDK 環境確認後定稿（本機無 Android SDK，未驗證可編譯）。
 // 依賴版本為立項佔位值，定稿時以當時穩定版為準；依賴面比照 iOS 版「零第三方依賴」
 // 精神收斂至 Jetpack 官方庫：Compose Material 3、Navigation、Glance、
@@ -52,7 +54,10 @@ android {
             val decoded = layout.buildDirectory.file("signing/laurent-debug.p12").get().asFile
             if (b64.exists()) {
                 decoded.parentFile.mkdirs()
-                decoded.writeBytes(java.util.Base64.getMimeDecoder().decode(b64.readText()))
+                // CI run #12: `java` in Kotlin DSL resolves to the Java plugin
+                // extension accessor, so java.util.Base64 is unresolved; use
+                // the imported Base64 class directly.
+                decoded.writeBytes(Base64.getMimeDecoder().decode(b64.readText()))
                 storeFile = decoded
             }
             storePassword = "laurent-debug"
