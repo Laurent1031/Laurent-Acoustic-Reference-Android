@@ -2,8 +2,10 @@ package com.laurent.acousticreference.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -14,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Canvas as ComposeCanvas
@@ -34,6 +37,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.laurent.acousticreference.ui.theme.LocalTunerPalette
 import com.laurent.acousticreference.ui.theme.TunerPalette
@@ -100,13 +105,13 @@ fun TunerGauge(
     }
     val deviationPath = remember { Path() }
 
-    Box(modifier = modifier.aspectRatio(320f / 190f)) {
+    DesignRatioBox(modifier = modifier) {
         // 靜態層：刻度／標籤／冠標（預繪製位圖）。
         Canvas(Modifier.fillMaxSize()) {
             val s = minOf(size.width / 320f, size.height / 190f)
             val ox = (size.width - 320f * s) / 2f
             val oy = (size.height - 190f * s) / 2f
-            withTransform({ translate(ox, oy); scale(s, s) }) {
+            withTransform({ translate(ox, oy); scale(s, s, Offset.Zero) }) {
                 drawImage(
                     image = staticBitmap,
                     srcOffset = IntOffset.Zero,
@@ -122,7 +127,7 @@ fun TunerGauge(
             val s = minOf(size.width / 320f, size.height / 190f)
             val ox = (size.width - 320f * s) / 2f
             val oy = (size.height - 190f * s) / 2f
-            withTransform({ translate(ox, oy); scale(s, s) }) {
+            withTransform({ translate(ox, oy); scale(s, s, Offset.Zero) }) {
                 drawBandAndArc(
                     displayCents, micActive, inTune, tolerance, palette,
                     bandPath, deviationPath,
@@ -168,6 +173,31 @@ fun TunerGauge(
     }
 }
 
+
+/**
+ * 320×190 設計域容器：顯式以約束計算尺寸（寬取 maxWidth 與
+ * maxHeight×320/190 之小），豎屏 fillMaxHeight、橫屏沉浸
+ * fillMaxWidth 兩路徑都不溢出、不裁切、正圓不變形。
+ * 不用 aspectRatio：其 width-first 在 fillMaxWidth＋高度受限時
+ * 會給出超高尺寸（enforceConstraints=false 回退）。
+ */
+@Composable
+internal fun DesignRatioBox(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
+        val ratio = 320f / 190f
+        val width = when {
+            maxWidth == Dp.Infinity && maxHeight == Dp.Infinity -> 320.dp
+            maxWidth == Dp.Infinity -> maxHeight * ratio
+            maxHeight == Dp.Infinity -> maxWidth
+            else -> minOf(maxWidth, maxHeight * ratio)
+        }
+        Box(modifier = Modifier.size(width, width / ratio), content = content)
+    }
+}
+
 /** 針臂圖層：Canvas 畫豎直臂（0¢ 方向），角度由 graphicsLayer 旋轉套用。 */
 @Composable
 private fun NeedleArmLayer(
@@ -207,7 +237,7 @@ private fun NeedleArmLayer(
         val s = minOf(size.width / 320f, size.height / 190f)
         val ox = (size.width - 320f * s) / 2f
         val oy = (size.height - 190f * s) / 2f
-        withTransform({ translate(ox, oy); scale(s, s) }) {
+        withTransform({ translate(ox, oy); scale(s, s, Offset.Zero) }) {
             val cx = GaugeGeometry.CX.toFloat()
             val cy = GaugeGeometry.CY.toFloat()
             if (withTail) {
@@ -410,7 +440,7 @@ private fun rememberGaugeStaticBitmap(palette: TunerPalette, tolerance: Double):
                 190 * GAUGE_BITMAP_SCALE,
             ),
         ) {
-            withTransform({ scale(GAUGE_BITMAP_SCALE, GAUGE_BITMAP_SCALE) }) {
+            withTransform({ scale(GAUGE_BITMAP_SCALE, GAUGE_BITMAP_SCALE, Offset.Zero) }) {
                 // 刻度：內徑 0 格 r−15、十位格 r−10、其餘 r−5；
                 // 線寬 2.8／1.7／1.0（iOS tickPaths 同）。
                 var c = -50.0

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -100,6 +101,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 練習工具：前景運行保持螢幕常亮（設定頁資訊列同義宣稱）。
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         enableEdgeToEdge()
         graph = AppGraph(
             context = applicationContext,
@@ -347,23 +350,33 @@ private fun TunerDestination(
                 PackageManager.PERMISSION_GRANTED,
         )
     }
+    // 手動點麥克風鈕觸發的待開麥：授權後即開（不依賴 autoMicOnEnter）。
+    var pendingStart by remember { mutableStateOf(false) }
+    // 自動開麥的權限請求只發一次，避免回前台撤銷權限後又彈請求。
+    var autoPermissionRequested by remember(viewModel) { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         hasMicPermission = granted
-        if (granted && graph.repository.state.value.autoMicOnEnter) {
+        val shouldStart = pendingStart || graph.repository.state.value.autoMicOnEnter
+        pendingStart = false
+        if (granted && shouldStart && !viewModel.uiState.value.micActive) {
             viewModel.setMicActive(true)
             graph.maybeRunSelfCalibration()
         }
     }
     // 回前台重查權限（系統設定授權／撤銷後即時反映）。
     val activity = context as? ComponentActivity
-    DisposableEffect(activity) {
+    DisposableEffect(activity, viewModel) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 hasMicPermission = ContextCompat.checkSelfPermission(
                     context, Manifest.permission.RECORD_AUDIO,
                 ) == PackageManager.PERMISSION_GRANTED
+                // 回前台發現權限已撤銷且正在收音：停麥回無讀數態。
+                if (!hasMicPermission && viewModel.uiState.value.micActive) {
+                    viewModel.setMicActive(false)
+                }
             }
         }
         activity?.lifecycle?.addObserver(observer)
@@ -372,11 +385,14 @@ private fun TunerDestination(
     LaunchedEffect(viewModel, hasMicPermission) {
         if (graph.repository.state.value.autoMicOnEnter) {
             if (hasMicPermission) {
-                viewModel.setMicActive(true)
-                // 自校準觸發點：引擎運行中才有數據（AppGraph 內部
-                // 延遲＋去重＋30 天新鮮度判定）。
-                graph.maybeRunSelfCalibration()
-            } else {
+                if (!viewModel.uiState.value.micActive) {
+                    viewModel.setMicActive(true)
+                    // 自校準觸發點：引擎運行中才有數據（AppGraph 內部
+                    // 延遲＋去重＋30 天新鮮度判定）。
+                    graph.maybeRunSelfCalibration()
+                }
+            } else if (!autoPermissionRequested) {
+                autoPermissionRequested = true
                 permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
         }
@@ -385,7 +401,23 @@ private fun TunerDestination(
         onDispose { viewModel.setMicActive(false) }
     }
 
-    TunerScreen(viewModel = viewModel, windowLayout = windowLayout)
+    TunerScreen(
+        viewModel = viewModel,
+        windowLayout = windowLayout,
+        onMicToggle = {
+            when {
+                viewModel.uiState.value.micActive -> viewModel.setMicActive(false)
+                hasMicPermission -> {
+                    viewModel.setMicActive(true)
+                    graph.maybeRunSelfCalibration()
+                }
+                else -> {
+                    pendingStart = true
+                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }
+        },
+    )
 }
 
 // MARK: - 導航圖標（幾何線稿佔位，待設計定稿）

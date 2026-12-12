@@ -641,6 +641,10 @@ class MetronomeViewModel(
     // MARK: - 拍點事件 → 脈衝（母本 strikePulse）
 
     private fun handleBeat(event: BeatVisualEvent) {
+        // 停止後殘留的視覺事件不得再點亮拍點／脈衝。用 player 的
+        // isPlaying（真源）而非 state 副本：state 經 flow 收集非同步
+        // 更新，停止瞬間可能仍為 true，守衛會漏放競態中的舊事件。
+        if (!player.isPlaying.value) return
         update {
             it.copy(
                 currentPillar = event.pillarIndex,

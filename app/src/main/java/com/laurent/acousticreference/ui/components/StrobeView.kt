@@ -1,8 +1,6 @@
 package com.laurent.acousticreference.ui.components
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -102,7 +100,7 @@ fun TunerStrobe(
     val litBitmapAccent = rememberStrobeLitBitmap(palette.accent)
     val litBitmapOk = rememberStrobeLitBitmap(palette.ok)
 
-    Box(modifier = modifier.aspectRatio(320f / 190f)) {
+    DesignRatioBox(modifier = modifier) {
         Canvas(Modifier.fillMaxSize()) {
             val displayPhase = driver.displayPhase.doubleValue
             val s = minOf(size.width / 320f, size.height / 190f)
@@ -111,7 +109,7 @@ fun TunerStrobe(
             val dim = if (micActive) 1f else 0.7f
             val bandAlpha = dim * (0.10f + 0.06f * strobe.confidence.toFloat())
             val litAlpha = dim * (0.30f + 0.70f * strobe.confidence.toFloat())
-            withTransform({ translate(ox, oy); scale(s, s) }) {
+            withTransform({ translate(ox, oy); scale(s, s, Offset.Zero) }) {
                 // 底帶＋冠標（靜止層，預繪製）。
                 drawImage(
                     image = bandBitmap,
@@ -339,7 +337,7 @@ private fun rememberStrobeBandBitmap(palette: TunerPalette): ImageBitmap {
             ComposeCanvas(bitmap),
             androidx.compose.ui.geometry.Size(320 * STROBE_BITMAP_SCALE, 190 * STROBE_BITMAP_SCALE),
         ) {
-            withTransform({ scale(STROBE_BITMAP_SCALE, STROBE_BITMAP_SCALE) }) {
+            withTransform({ scale(STROBE_BITMAP_SCALE, STROBE_BITMAP_SCALE, Offset.Zero) }) {
                 for (ring in StrobeGeometry.rings) {
                     drawPath(
                         path = StrobeGeometry.bandPath(ring),
@@ -371,7 +369,7 @@ private fun rememberStrobeLitBitmap(color: androidx.compose.ui.graphics.Color): 
                 size * STROBE_BITMAP_SCALE,
             ),
         ) {
-            withTransform({ scale(STROBE_BITMAP_SCALE, STROBE_BITMAP_SCALE) }) {
+            withTransform({ scale(STROBE_BITMAP_SCALE, STROBE_BITMAP_SCALE, Offset.Zero) }) {
                 for (ring in StrobeGeometry.rings) {
                     drawPath(StrobeGeometry.litSectorsPath(ring), color = color)
                 }

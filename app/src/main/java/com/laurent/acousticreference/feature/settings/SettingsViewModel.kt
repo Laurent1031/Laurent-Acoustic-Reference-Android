@@ -286,7 +286,7 @@ class SettingsViewModel(
     fun onExportTargetPicked(uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val stream = getApplication<Application>().contentResolver.openOutputStream(uri)
+                val stream = getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
                 if (stream == null) {
                     _exportError.value = true
                     return@launch

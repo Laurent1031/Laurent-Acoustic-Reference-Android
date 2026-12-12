@@ -104,6 +104,14 @@ class MetronomeScheduler(
         }
     private var timerFuture: ScheduledFuture<*>? = null
 
+    /**
+     * 視覺事件世代號：stop／pause 時遞增，令已排進 visualExecutor
+     * 但尚未執行的舊事件失效（停止後不得再點亮拍點）。事件派發時
+     * 捕捉當下世代、執行前比對；@Volatile 保證跨線程可見。
+     */
+    @Volatile
+    private var visualGeneration: Int = 0
+
     // 調度狀態（lock 保護）。
     private var playing = false
     private var nextTickFrames: Double = 0.0
@@ -209,6 +217,7 @@ class MetronomeScheduler(
         val future: ScheduledFuture<*>?
         lock.withLock {
             playing = false
+            visualGeneration++
             wasRampActive = ramp.active
             ramp = ramp.copy(active = false)
             snapshot = ramp
@@ -231,6 +240,7 @@ class MetronomeScheduler(
     fun pauseScheduling() {
         val future: ScheduledFuture<*>?
         lock.withLock {
+            visualGeneration++
             future = timerFuture
             timerFuture = null
         }
@@ -345,11 +355,14 @@ class MetronomeScheduler(
                 bpm = s.bpm, isSilentBar = false)
             val targetNanos = tickNanos + btNanos
             val delayNs = targetNanos - System.nanoTime()
+            val generation = visualGeneration
             if (delayNs <= 0) {
-                onVisualEvent?.invoke(event)
+                if (generation == visualGeneration) onVisualEvent?.invoke(event)
             } else {
                 visualExecutor.schedule(
-                    { onVisualEvent?.invoke(event) }, delayNs, TimeUnit.NANOSECONDS)
+                    {
+                        if (generation == visualGeneration) onVisualEvent?.invoke(event)
+                    }, delayNs, TimeUnit.NANOSECONDS)
             }
         }
 

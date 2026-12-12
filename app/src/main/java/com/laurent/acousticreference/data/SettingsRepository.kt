@@ -3,8 +3,10 @@ package com.laurent.acousticreference.data
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import java.io.File
@@ -22,7 +24,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.selects.select
 
 private val Context.appDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "acoustic_reference"
+    name = "acoustic_reference",
+    // 檔案層損壞（截斷／位元翻轉）時以空 Preferences 取代而非每讀必拋
+    // CorruptionException：loadInitial 退預設、後續寫入可正常落盤自癒。
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
 )
 
 /**
@@ -67,9 +72,12 @@ class SettingsRepository(
 
     private class BgWrite(val data: ByteArray?)
 
-    /** 僅寫入協程讀寫（savePreImportSnapshot 讀取故 @Volatile）。 */
+    /** 僅寫入協程讀寫（init 賦初值故 @Volatile）。 */
     @Volatile
     private var lastPersistedJson: String? = null
+
+    /** 冷啟動時磁碟上的 state JSON 原值（無存檔／讀取失敗為 null），init 用作落盤守衛初值。 */
+    private var diskJsonAtLoad: String? = null
 
     /** 僅寫入協程讀寫。 */
     private var lastBgDataWritten: ByteArray? = null
@@ -100,11 +108,21 @@ class SettingsRepository(
     init {
         val loaded = loadInitial()
         _state = MutableStateFlow(loaded)
-        lastPersistedJson = StateJson.encode(loaded)
+        // 落盤守衛初值記磁碟原值（或 null），不記遷移後編碼：此前記
+        // encode(loaded) 令 writeState 的冪等守衛把健全化／遷移／落點
+        // 收斂的結果視為「已落盤」，無後續變更時永遠不回存、每啟動重跑。
+        lastPersistedJson = diskJsonAtLoad
         // 背景圖已寫值追蹤：分檔存在即其現值（首輪不重寫）。
         lastBgDataWritten = if (customBgFile.exists()) readBgBytes() else null
         _customBgImage.value = lastBgDataWritten
         startWriter()
+        // 有存檔且載入結果與磁碟原值不同（遷移／健全化／損壞退預設）即
+        // 回存一次；全新安裝（原值 null）不主動建檔，首變更時才落盤。
+        val diskJson = diskJsonAtLoad
+        if (diskJson != null) {
+            val encoded = try { StateJson.encode(loaded) } catch (e: Exception) { null }
+            if (encoded != null && encoded != diskJson) persist(loaded)
+        }
     }
 
     /** 單一寫入協程：Application 級 scope（companion），不隨 Activity 退出取消。 */
@@ -133,6 +151,7 @@ class SettingsRepository(
         } catch (e: Exception) {
             null // DataStore 損壞不崩啟動，退預設（損壞證據由 decode 路徑備份）。
         }
+        diskJsonAtLoad = json
         var snapshot = if (json != null) {
             StateJson.decode(json) ?: run {
                 backupCorrupt(json)
@@ -173,7 +192,7 @@ class SettingsRepository(
             val known = { id: String ->
                 s.customInstruments.any { it.id == id } || instruments.builtin(id) != null
             }
-            var favorites = s.favoriteInstrumentIds.filter { known(it) }
+            var favorites = s.favoriteInstrumentIds.filter { known(it) }.distinct()
             if (favorites.isEmpty()) {
                 favorites = listOf("alto_sax", "piano", "violin").filter { known(it) }
             }
@@ -194,7 +213,9 @@ class SettingsRepository(
             )
         }
         if (!s.guzhengFavMigrationDone) {
-            var favs = s.favoriteInstrumentIds
+            // distinct 一併覆蓋目錄降級跳過健全化的路徑（去重不修剪未知 id，
+            // 不違「保留原值防資源故障永久修剪」）；size 判定須在去重之後。
+            var favs = s.favoriteInstrumentIds.distinct()
             if (favs.size > 1 && favs.contains("guzheng")) {
                 favs = favs.filter { it != "guzheng" }
             }
@@ -394,23 +415,53 @@ class SettingsRepository(
         return value
     }
 
-    /** 圖片平均亮度：縮繪至 16×16，逐像素線性化後平均再加權（與 iOS imageLuminance 同式）。 */
+    /**
+     * 圖片平均亮度：先讀 bounds、inSampleSize 採樣解碼（長邊 ≤256）
+     * 再縮繪至 16×16，逐像素線性化後平均再加權（與 iOS imageLuminance
+     * 同式）。此前全尺寸解碼：背景圖雖經選圖流程縮至長邊 ≤1600，
+     * 分檔被換成大圖（還原／匯入路徑）時全尺寸 Bitmap 可直接 OOM；
+     * 採樣後記憶體與原圖尺寸脫鉤，OOM 仍兜底回 null（呼叫端退深色側）。
+     */
     private fun imageLuminance(bytes: ByteArray): Double? {
-        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
-        val scaled = android.graphics.Bitmap.createScaledBitmap(bmp, 16, 16, true)
-        var rSum = 0.0
-        var gSum = 0.0
-        var bSum = 0.0
-        for (y in 0 until 16) {
-            for (x in 0 until 16) {
-                val px = scaled.getPixel(x, y)
-                rSum += linearize(android.graphics.Color.red(px) / 255.0)
-                gSum += linearize(android.graphics.Color.green(px) / 255.0)
-                bSum += linearize(android.graphics.Color.blue(px) / 255.0)
-            }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sampleSize = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sampleSize > 256) {
+            sampleSize *= 2
         }
-        val n = 16.0 * 16.0
-        return 0.2126 * rSum / n + 0.7152 * gSum / n + 0.0722 * bSum / n
+        val bmp = try {
+            BitmapFactory.decodeByteArray(
+                bytes, 0, bytes.size,
+                BitmapFactory.Options().apply { inSampleSize = sampleSize },
+            )
+        } catch (e: OutOfMemoryError) {
+            null
+        } ?: return null
+        try {
+            val scaled = android.graphics.Bitmap.createScaledBitmap(bmp, 16, 16, true)
+            try {
+                var rSum = 0.0
+                var gSum = 0.0
+                var bSum = 0.0
+                for (y in 0 until 16) {
+                    for (x in 0 until 16) {
+                        val px = scaled.getPixel(x, y)
+                        rSum += linearize(android.graphics.Color.red(px) / 255.0)
+                        gSum += linearize(android.graphics.Color.green(px) / 255.0)
+                        bSum += linearize(android.graphics.Color.blue(px) / 255.0)
+                    }
+                }
+                val n = 16.0 * 16.0
+                return 0.2126 * rSum / n + 0.7152 * gSum / n + 0.0722 * bSum / n
+            } finally {
+                if (scaled !== bmp) scaled.recycle()
+            }
+        } catch (e: OutOfMemoryError) {
+            return null
+        } finally {
+            bmp.recycle()
+        }
     }
 
     private fun linearize(c: Double): Double =
@@ -442,11 +493,14 @@ class SettingsRepository(
 
     val hasPreImportSnapshot: Boolean get() = preImportFile.exists()
 
-    /** 把現行 state JSON 複製一份為匯入前存底（背景圖分檔一併存底／無圖清舊存底）。 */
+    /**
+     * 把現行 state 編碼一份為匯入前存底（背景圖分檔一併存底／無圖清舊存底）。
+     * 內容恆取記憶體現值 _state 編碼，不取 lastPersistedJson：後者是寫入
+     * 協程的已落盤追蹤，最新變更尚在佇列時會存到底舊一版，還原即丟變更。
+     */
     fun savePreImportSnapshot() {
-        val json = lastPersistedJson ?: StateJson.encode(_state.value)
         try {
-            preImportFile.writeText(json)
+            preImportFile.writeText(StateJson.encode(_state.value))
             preImportBgFile.delete()
             // 用記憶體鏡像而非分檔：背景圖寫入可能尚在寫入協程佇列中。
             _customBgImage.value?.let { preImportBgFile.writeBytes(it) }

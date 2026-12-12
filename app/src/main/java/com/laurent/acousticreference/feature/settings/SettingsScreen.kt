@@ -63,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -216,8 +217,9 @@ fun SettingsScreen(
     LazyVerticalGrid(
         columns = GridCells.Fixed(gridColumns),
         modifier = Modifier
-            .fillMaxSize()
-            .widthIn(max = if (gridColumns == 2) 1280.dp else 760.dp),
+            // widthIn 須在 fillMaxSize 之前，限寬才生效（反序會被填滿覆蓋）。
+            .widthIn(max = if (gridColumns == 2) 1280.dp else 760.dp)
+            .fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -893,8 +895,10 @@ private fun <T> SegmentedRow(
                     selected = value == selected,
                     onClick = { onSelect(value) },
                     shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) { Text(label, maxLines = 1) }
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp),
+                ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
         Spacer(Modifier.height(4.dp))

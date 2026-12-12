@@ -64,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -342,7 +343,7 @@ private fun InstrumentRow(
             Text(
                 inst.displayName,
                 fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         },
         supportingContent = {
@@ -399,8 +400,10 @@ private fun CustomInstrumentForm(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            // imePadding 須在 verticalScroll 之前：鍵盤彈出時先縮小可視
+            // 高度再捲動，底部按鈕才捲得到鍵盤上方（反序只加內容內距）。
             .imePadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -467,7 +470,8 @@ private fun CustomInstrumentForm(
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.error,
             )
         }
-        Spacer(Modifier.weight(1f))
+        // 捲動 Column 內不可用 weight（高度無界，weight 失效／量測異常），固定間距。
+        Spacer(Modifier.height(24.dp))
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxWidth(),

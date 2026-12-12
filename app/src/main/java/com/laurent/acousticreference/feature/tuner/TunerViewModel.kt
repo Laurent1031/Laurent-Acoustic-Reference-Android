@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.math.round
@@ -32,9 +34,9 @@ data class TunerUiState(
     val writtenText: String = "--",
     val concertText: String = "--",
     /** 音分顯示文字（格式：正數帶 +、一位小數、" ¢"，iOS centsDisplayText 同）。 */
-    val centsText: String = "0.0 ¢",
+    val centsText: String = "-- ¢",
     val displayCents: Double = 0.0,
-    val frequencyText: String = "0.0 Hz",
+    val frequencyText: String = "—",
     val isInTune: Boolean = false,
     val noteLocked: Boolean = false,
     val clipWarning: Boolean = false,
@@ -72,6 +74,8 @@ class TunerViewModel(
 
     private var micStartedAtSeconds: Double? = null
     private var sawSignal: Boolean = false
+    /** 無訊號計時（開麥後 1.6 s 未見訊號自報；不依賴幀到達）。 */
+    private var noSignalJob: Job? = null
     private var lastStableCents: Double = 0.0
     private var wasStable: Boolean = false
 
@@ -84,8 +88,22 @@ class TunerViewModel(
     fun setMicActive(active: Boolean) {
         if (active) {
             micStartedAtSeconds = System.nanoTime() / 1e9
+            sawSignal = false
             source.start()
+            _uiState.update { it.copy(micActive = true, noSignal = false) }
+            // 無訊號自報計時：不依賴幀到達（無幀時 onReading 不會跑）。
+            noSignalJob?.cancel()
+            noSignalJob = viewModelScope.launch {
+                delay(1_600)
+                if (_uiState.value.micActive && !sawSignal) {
+                    _uiState.update {
+                        it.copy(noSignal = true, centsText = "-- ¢", frequencyText = "—")
+                    }
+                }
+            }
         } else {
+            noSignalJob?.cancel()
+            noSignalJob = null
             source.stop()
             micStartedAtSeconds = null
             _uiState.update {
@@ -93,16 +111,23 @@ class TunerViewModel(
                     micActive = false,
                     frame = null,
                     hasNote = false,
+                    noteText = "--",
+                    octaveText = "",
+                    solfegeText = "本調 --",
+                    writtenText = "--",
+                    concertText = "--",
+                    centsText = "-- ¢",
+                    frequencyText = "—",
                     noteLocked = false,
                     isInTune = false,
                     clipWarning = false,
                     ghostCents = null,
+                    traceFrozen = false,
+                    stabilityBadgeText = BADGE_TAP_TO_FREEZE,
                     noSignal = false,
                 )
             }
-            return
         }
-        _uiState.update { it.copy(micActive = true) }
     }
 
     fun setDisplayMode(mode: TunerDisplayMode) {
@@ -116,11 +141,16 @@ class TunerViewModel(
     /** 軌跡點按定格開關（iOS toggleFreeze 同義：定格保留當下軌跡供讀數）。 */
     fun toggleTraceFreeze() {
         _uiState.update {
-            val frozen = !it.traceFrozen
-            it.copy(
-                traceFrozen = frozen,
-                stabilityBadgeText = if (frozen) "已定格" else "點按定格",
-            )
+            // 無有效樣本（空或全為斷段）時不定格，避免定格一片空白。
+            if (it.traceSamples.none { sample -> sample.cents != null }) {
+                it
+            } else {
+                val frozen = !it.traceFrozen
+                it.copy(
+                    traceFrozen = frozen,
+                    stabilityBadgeText = if (frozen) "已定格 · 輕點繼續" else BADGE_TAP_TO_FREEZE,
+                )
+            }
         }
     }
 
@@ -185,7 +215,11 @@ class TunerViewModel(
             // 記譜／實音：樂器移調屬樂器層（階段 4）；本階段無移調樂器，兩格同值（見產出說明）。
             writtenText = if (hasSignal) PitchMath.noteName(targetMidi!!) else current.writtenText,
             concertText = if (hasSignal) PitchMath.noteName(targetMidi!!) else current.concertText,
-            centsText = if (hasSignal) formatCents(reading.cents) else current.centsText,
+            centsText = when {
+                hasSignal -> formatCents(reading.cents)
+                noSignal -> "-- ¢" // 無訊號成立即清舊值；短暫斷訊（未成立）保留舊值。
+                else -> current.centsText
+            },
             displayCents = if (hasSignal) reading.cents else current.displayCents,
             frequencyText = if (hasSignal) {
                 String.format(java.util.Locale.US, "%.1f Hz", freq)

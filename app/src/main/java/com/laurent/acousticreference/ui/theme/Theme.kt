@@ -53,52 +53,136 @@ val LocalCustomBackground = staticCompositionLocalOf<CustomBackground?> { null }
  */
 val LocalTunerPalette = staticCompositionLocalOf { TunerPalette.Dark }
 
-/** 品牌種子色生成的深色方案（動態取色關時的默認軌，規格 §3.2）。 */
+/**
+ * 品牌種子色生成的深色方案（動態取色關時的默認軌，規格 §3.2）。
+ * 容器／次要角色全數補齊（2026-12-12）：未指定者會落回 M3 baseline
+ * 紫灰，與品牌藍／iOS 灰階打架；容器階梯由背景頂 #17171A、surface
+ * #1C1C1E、glassTint #26262A、surfaceVariant #2C2C2E 的既有灰階派生，
+ * 主／次容器為 accent #0A84FF 的深藍階，tertiary 取 warn 琥珀
+ * （節拍器預備拍與 primary 藍區分），error 容器為 clipWarning 深紅階。
+ */
 private fun brandDarkScheme(palette: TunerPalette): ColorScheme = darkColorScheme(
     primary = palette.accent,
     onPrimary = Color.White,
+    primaryContainer = Color(0xFF0B4076),
+    onPrimaryContainer = Color(0xFFD9ECFF),
     secondary = palette.accent,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFF123A66),
+    onSecondaryContainer = Color(0xFFD9ECFF),
+    tertiary = palette.warn,
+    onTertiary = Color(0xFF332700),
+    tertiaryContainer = Color(0xFF4A3A05),
+    onTertiaryContainer = Color(0xFFFFEFB0),
     background = palette.backgroundBottom,
     onBackground = palette.textPrimary,
     surface = Color(0xFF1C1C1E),
     onSurface = palette.textPrimary,
     surfaceVariant = Color(0xFF2C2C2E),
     onSurfaceVariant = palette.textSecondary,
+    surfaceDim = Color(0xFF0E0E10),
+    surfaceBright = Color(0xFF2C2C2E),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF17171A),
+    surfaceContainer = Color(0xFF1C1C1E),
+    surfaceContainerHigh = Color(0xFF26262A),
+    surfaceContainerHighest = Color(0xFF333336),
     outline = palette.textMuted,
+    outlineVariant = Color(0xFF38383A),
+    inverseSurface = palette.textPrimary,
+    inverseOnSurface = Color(0xFF1C1C1E),
+    inversePrimary = Color(0xFF007AFF),
     error = palette.clipWarning,
     onError = Color.White,
+    errorContainer = Color(0xFF601410),
+    onErrorContainer = Color(0xFFFFDAD4),
 )
 
-/** 品牌種子色生成的淺色方案（動態取色關時的默認軌）。 */
+/**
+ * 品牌種子色生成的淺色方案（動態取色關時的默認軌）。
+ * 容器階梯由 iOS 淺色灰階派生（白 → #F2F2F7 家族，愈高愈深）；
+ * 主／次容器為 accent #007AFF 的淺藍階，tertiary 取 warn 橙，
+ * error 容器為 clipWarning #D70015 的淺紅階（理由同深色方案註）。
+ */
 private fun brandLightScheme(palette: TunerPalette): ColorScheme = lightColorScheme(
     primary = palette.accent,
     onPrimary = Color.White,
+    primaryContainer = Color(0xFFC7E0FF),
+    onPrimaryContainer = Color(0xFF003A6B),
     secondary = palette.accent,
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE1EEFB),
+    onSecondaryContainer = Color(0xFF174A7A),
+    tertiary = palette.warn,
+    onTertiary = Color(0xFF331D00),
+    tertiaryContainer = Color(0xFFFFE8CC),
+    onTertiaryContainer = Color(0xFF7A4400),
     background = palette.backgroundBottom,
     onBackground = palette.textPrimary,
     surface = Color.White,
     onSurface = palette.textPrimary,
     surfaceVariant = Color(0xFFF2F2F7),
     onSurfaceVariant = palette.textSecondary,
+    surfaceDim = Color(0xFFE4E4EA),
+    surfaceBright = Color.White,
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF7F7FA),
+    surfaceContainer = Color(0xFFF2F2F7),
+    surfaceContainerHigh = Color(0xFFE9E9EF),
+    surfaceContainerHighest = Color(0xFFE2E2E9),
     outline = palette.textMuted,
+    outlineVariant = Color(0xFFD1D1D6),
+    inverseSurface = Color(0xFF1D1D1F),
+    inverseOnSurface = Color(0xFFF5F5F7),
+    inversePrimary = Color(0xFF0A84FF),
     error = palette.clipWarning,
     onError = Color.White,
+    errorContainer = Color(0xFFFFDAD4),
+    onErrorContainer = Color(0xFF8C0010),
 )
 
-/** 樂池暗紅方案：以 pit 色票生成（pit 的 isDark = true，深色語義）。 */
+/**
+ * 樂池暗紅方案：以 pit 色票生成（pit 的 isDark = true，深色語義）。
+ * 容器階梯為暗紅階（背景頂 #140404、surface #1A0909、surfaceVariant
+ * #2A1210 之間派生），主容器為 accent 深紅階、次容器為 ok 朱紅的
+ * 暗燼階，tertiary 取 warn 暗金，error 容器為 clipWarning 深橙階
+ * （理由同深色方案註；全套不引入 pit 色相外的顏色）。
+ */
 private fun pitScheme(palette: TunerPalette): ColorScheme = darkColorScheme(
     primary = palette.accent,
     onPrimary = Color(0xFFFFD9CF),
+    primaryContainer = Color(0xFF4A1218),
+    onPrimaryContainer = Color(0xFFFFD9CF),
     secondary = palette.ok,
+    onSecondary = Color(0xFF2A0A04),
+    secondaryContainer = Color(0xFF5A1E12),
+    onSecondaryContainer = Color(0xFFFFD9CF),
+    tertiary = palette.warn,
+    onTertiary = Color(0xFF241503),
+    tertiaryContainer = Color(0xFF3A2708),
+    onTertiaryContainer = Color(0xFFF0D9A8),
     background = palette.backgroundBottom,
     onBackground = palette.textPrimary,
     surface = Color(0xFF1A0909),
     onSurface = palette.textPrimary,
     surfaceVariant = Color(0xFF2A1210),
     onSurfaceVariant = palette.textSecondary,
+    surfaceDim = Color(0xFF0D0303),
+    surfaceBright = Color(0xFF2E1613),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF140404),
+    surfaceContainer = Color(0xFF1A0909),
+    surfaceContainerHigh = Color(0xFF24100E),
+    surfaceContainerHighest = Color(0xFF2E1613),
     outline = palette.textMuted,
+    outlineVariant = Color(0xFF3D201C),
+    inverseSurface = palette.needle,
+    inverseOnSurface = Color(0xFF1A0909),
+    inversePrimary = palette.accent,
     error = palette.clipWarning,
     onError = Color.Black,
+    errorContainer = Color(0xFF5C2410),
+    onErrorContainer = Color(0xFFFFDBC9),
 )
 
 /**

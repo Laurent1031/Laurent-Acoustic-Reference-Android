@@ -5,9 +5,9 @@
      首幀 RemoteViews 就緒前不閃空白。 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="180dp"
-    android:minHeight="110dp"
+    android:minHeight="150dp"
     android:minResizeWidth="180dp"
-    android:minResizeHeight="110dp"
+    android:minResizeHeight="150dp"
     android:targetCellWidth="4"
     android:targetCellHeight="2"
     android:maxResizeWidth="320dp"

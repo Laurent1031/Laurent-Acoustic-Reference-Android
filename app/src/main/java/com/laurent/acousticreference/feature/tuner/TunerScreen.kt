@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -85,6 +86,8 @@ fun TunerScreen(
     viewModel: TunerViewModel,
     modifier: Modifier = Modifier,
     windowLayout: AppWindowLayout = AppWindowLayout.Compact,
+    /** 麥克風鈕點擊（殼層注入權限流程）；null 時直接切換開／停。 */
+    onMicToggle: (() -> Unit)? = null,
 ) {
     val palette = LocalTunerPalette.current
     val glassTier = remember { defaultGlassTier() }
@@ -105,18 +108,21 @@ fun TunerScreen(
                         viewModel = viewModel,
                         palette = palette,
                         availHeightDp = availHeight.value,
+                        onMicToggle = onMicToggle,
                     )
                     windowLayout.useDualPane -> DualPaneTunerLayout(
                         viewModel = viewModel,
                         palette = palette,
                         availHeightDp = availHeight.value,
                         hingeWidthDp = windowLayout.verticalHingeWidthDp,
+                        onMicToggle = onMicToggle,
                     )
                     else -> PortraitTunerLayout(
                         viewModel = viewModel,
                         palette = palette,
                         compact = availHeight < 660.dp,
                         availHeightDp = availHeight.value,
+                        onMicToggle = onMicToggle,
                     )
                 }
             }
@@ -185,10 +191,11 @@ private fun PortraitTunerLayout(
     palette: TunerPalette,
     compact: Boolean,
     availHeightDp: Float,
+    onMicToggle: (() -> Unit)? = null,
 ) {
     val performanceMode by rememberSlice(viewModel) { it.performanceMode }
     val rowSpacing = if (compact) 5.dp else 6.dp
-    val traceHeight = if (compact) 30.dp else 44.dp
+    val traceHeight = if (compact) 44.dp else 56.dp
     // 音名尺寸：iOS clamp(36, availH×0.064, 上限 56／compact 40)，演奏態 ×1.12。
     val noteSize = minOf(
         if (compact) 40f else 56f,
@@ -220,7 +227,7 @@ private fun PortraitTunerLayout(
 
         Spacer(Modifier.weight(1f))
 
-        MicButtonRow(viewModel = viewModel)
+        MicButtonRow(viewModel = viewModel, onMicToggle = onMicToggle)
     }
 }
 
@@ -232,6 +239,7 @@ private fun DualPaneTunerLayout(
     palette: TunerPalette,
     availHeightDp: Float,
     hingeWidthDp: Float,
+    onMicToggle: (() -> Unit)? = null,
 ) {
     val performanceMode by rememberSlice(viewModel) { it.performanceMode }
     Row(
@@ -269,7 +277,7 @@ private fun DualPaneTunerLayout(
         ) {
             Spacer(Modifier.weight(1f))
             DataCard(viewModel = viewModel, palette = palette, traceHeight = 96.dp, compact = false)
-            MicButtonRow(viewModel = viewModel)
+            MicButtonRow(viewModel = viewModel, onMicToggle = onMicToggle)
             Spacer(Modifier.weight(1f))
         }
     }
@@ -282,6 +290,7 @@ private fun TabletopTunerLayout(
     viewModel: TunerViewModel,
     palette: TunerPalette,
     availHeightDp: Float,
+    onMicToggle: (() -> Unit)? = null,
 ) {
     val performanceMode by rememberSlice(viewModel) { it.performanceMode }
     Column(
@@ -311,7 +320,7 @@ private fun TabletopTunerLayout(
             StatusHint(viewModel = viewModel, palette = palette)
             DataCard(viewModel = viewModel, palette = palette, traceHeight = 72.dp, compact = false)
             Spacer(Modifier.weight(1f))
-            MicButtonRow(viewModel = viewModel)
+            MicButtonRow(viewModel = viewModel, onMicToggle = onMicToggle)
         }
     }
 }
@@ -347,14 +356,17 @@ private fun BrandRow(viewModel: TunerViewModel, palette: TunerPalette) {
 
 /** 麥克風主鈕（觸控目標 ≥48dp）。 */
 @Composable
-private fun MicButtonRow(viewModel: TunerViewModel) {
+private fun MicButtonRow(
+    viewModel: TunerViewModel,
+    onMicToggle: (() -> Unit)? = null,
+) {
     val micActive by rememberSlice(viewModel) { it.micActive }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Center,
     ) {
         Button(
-            onClick = { viewModel.setMicActive(!micActive) },
+            onClick = onMicToggle ?: { viewModel.setMicActive(!micActive) },
             modifier = Modifier
                 .heightIn(min = 48.dp)
                 .widthIn(min = 160.dp),
@@ -437,7 +449,8 @@ private fun DisplayArea(
                         text = "削波",
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        // Pit 削波籤底色亮，黑字才有對比；其餘主題白字。
+                        color = if (palette.isPit) Color.Black else Color.White,
                     )
                 }
             }
@@ -526,7 +539,7 @@ private fun NoteRow(
         }
         Spacer(Modifier.width(12.dp))
         // 唱名籤：玻璃膠囊＋同色描邊（鎖定時轉 ok 色；iOS 同）。
-        val chipColor = if (slice.noteLocked) palette.ok else palette.accent
+        val chipColor = if (slice.noteLocked) palette.okText else palette.accent
         Box {
             LaurentGlassSurface(
                 shape = RoundedCornerShape(percent = 50),
@@ -582,7 +595,7 @@ private fun StatusHint(viewModel: TunerViewModel, palette: TunerPalette) {
                 )
                 Spacer(Modifier.width(7.dp))
                 Text(
-                    text = "輕點任意處開始校音",
+                    text = "輕點開始校音",
                     fontSize = 12.5.sp,
                     color = palette.textSecondary,
                 )
@@ -647,7 +660,7 @@ private fun MetricsRow(viewModel: TunerViewModel, palette: TunerPalette) {
             label = "音分",
             value = slice.centsText,
             palette = palette,
-            valueColor = if (slice.isInTune) palette.ok else palette.textPrimary,
+            valueColor = if (slice.isInTune) palette.okText else palette.textPrimary,
             modifier = Modifier.weight(1f),
         )
         MetricBox(
@@ -659,7 +672,7 @@ private fun MetricsRow(viewModel: TunerViewModel, palette: TunerPalette) {
     }
 }
 
-/** 音高軌跡（樣本切片；觸控目標高度至少 48dp）。 */
+/** 音高軌跡（樣本切片；高度由 traceHeight 直給，不再 heightIn 鉗制）。 */
 @Composable
 private fun TraceArea(
     viewModel: TunerViewModel,
@@ -682,7 +695,6 @@ private fun TraceArea(
         onTap = { viewModel.toggleTraceFreeze() },
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
             .height(traceHeight),
     )
 }
@@ -723,6 +735,7 @@ private fun MetricBox(
                 ),
                 color = valueColor,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -864,7 +877,7 @@ private fun ImmersiveContent(
                         fontWeight = FontWeight.SemiBold,
                         fontFeatureSettings = "tnum",
                     ),
-                    color = if (metrics.isInTune) palette.ok else palette.textPrimary,
+                    color = if (metrics.isInTune) palette.okText else palette.textPrimary,
                 )
                 Text(
                     text = if (metrics.noSignal) "—" else metrics.frequencyText,

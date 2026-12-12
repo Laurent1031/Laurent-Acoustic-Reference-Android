@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
+import android.content.res.Configuration
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -47,6 +48,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.round
 
 /**
  * B 線（2026-12-11）：懸浮窗調音（安卓獨有項）。
@@ -233,6 +235,10 @@ class OverlayTunerService : Service() {
             text = "✕"
             setTextColor(Color.WHITE)
             textSize = 16f
+            // 觸控目標最小 48dp（原 padding 後僅約 26dp 高）。
+            minWidth = dp(48)
+            minHeight = dp(48)
+            gravity = Gravity.CENTER
             setPadding(dp(8), dp(2), dp(2), dp(2))
             contentDescription = L10n.t("关闭")
             setOnClickListener { shutdown() }
@@ -300,6 +306,29 @@ class OverlayTunerService : Service() {
         }
     }
 
+    /**
+     * 螢幕旋轉／尺寸變更後把窗口重鉗制回螢幕內（原位置在新尺寸下
+     * 可能整卡落在畫面外）。post 到下一幀，待新尺寸量測完成再算。
+     */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val view = rootView ?: return
+        val params = layoutParams ?: return
+        view.post {
+            clampToScreen(view, params)
+            runCatching { windowManager?.updateViewLayout(view, params) }
+        }
+    }
+
+    /** 把窗口位置鉗制於螢幕範圍內（拖動與旋轉共用）。 */
+    private fun clampToScreen(view: View, params: WindowManager.LayoutParams) {
+        val metrics = resources.displayMetrics
+        val maxX = (metrics.widthPixels - view.width).coerceAtLeast(0)
+        val maxY = (metrics.heightPixels - view.height).coerceAtLeast(0)
+        params.x = params.x.coerceIn(0, maxX)
+        params.y = params.y.coerceIn(0, maxY)
+    }
+
     /** 整卡拖動：位移直改 LayoutParams，鉗制於螢幕範圍內。關閉鈕自消費觸摸，不觸發拖動。 */
     private fun installDrag(root: View, params: WindowManager.LayoutParams) {
         var downRawX = 0f
@@ -316,11 +345,9 @@ class OverlayTunerService : Service() {
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val metrics = resources.displayMetrics
-                    val maxX = (metrics.widthPixels - view.width).coerceAtLeast(0)
-                    val maxY = (metrics.heightPixels - view.height).coerceAtLeast(0)
-                    params.x = (startX + (event.rawX - downRawX).toInt()).coerceIn(0, maxX)
-                    params.y = (startY + (event.rawY - downRawY).toInt()).coerceIn(0, maxY)
+                    params.x = startX + (event.rawX - downRawX).toInt()
+                    params.y = startY + (event.rawY - downRawY).toInt()
+                    clampToScreen(view, params)
                     runCatching { windowManager?.updateViewLayout(view, params) }
                     true
                 }
@@ -372,6 +399,7 @@ class OverlayTunerService : Service() {
         if (reading == null || frequency == null || targetMidi == null) {
             noteView?.text = "—"
             centsView?.text = "—"
+            noteView?.setTextColor(Color.WHITE)
             centsView?.setTextColor(Color.WHITE)
             frequencyView?.text = ""
             centsBar?.update(cents = null, inTune = false)
@@ -381,12 +409,23 @@ class OverlayTunerService : Service() {
         val octave = targetMidi / 12 - 1
         noteView?.text = "$noteName$octave"
         val cents = reading.cents
-        centsView?.text = String.format(Locale.US, "%+.1f¢", cents)
+        centsView?.text = formatCents(cents)
         val accent = if (reading.isInTune) COLOR_IN_TUNE else Color.WHITE
         centsView?.setTextColor(accent)
         noteView?.setTextColor(accent)
         frequencyView?.text = String.format(Locale.US, "%.1f Hz", frequency)
         centsBar?.update(cents = cents, inTune = reading.isInTune)
+    }
+
+    /**
+     * 音分文字與主頁一致（TunerViewModel.formatCents 同式）：一位
+     * 小數、正數帶 +、零不帶號且不出現 -0.0、尾綴 " ¢"；無訊號 "—"。
+     */
+    private fun formatCents(cents: Double): String {
+        val r = round(cents * 10) / 10
+        val rounded = if (r == 0.0) 0.0 else r
+        val body = String.format(Locale.US, "%.1f", rounded)
+        return (if (rounded > 0) "+$body" else body) + " ¢"
     }
 
     // MARK: - 收尾
@@ -416,14 +455,17 @@ class OverlayTunerService : Service() {
         private var cents: Double? = null
         private var inTune: Boolean = false
 
+        // 線寬與內距以 dp 換算（原寫死 px，高密度螢幕上過細／過窄）。
+        private val density: Float = resources.displayMetrics.density
+
         private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(80, 255, 255, 255)
-            strokeWidth = 3f
+            strokeWidth = 3f * density
             strokeCap = Paint.Cap.ROUND
         }
         private val centerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(200, 255, 255, 255)
-            strokeWidth = 3f
+            strokeWidth = 3f * density
             strokeCap = Paint.Cap.ROUND
         }
         private val needlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -440,7 +482,7 @@ class OverlayTunerService : Service() {
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val centerY = height / 2f
-            val pad = 8f
+            val pad = 8f * density
             val left = pad
             val right = width - pad
             val centerX = width / 2f

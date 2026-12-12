@@ -276,7 +276,7 @@ class InstrumentsStore(
             val known = { id: String ->
                 s.customInstruments.any { it.id == id } || InstrumentCatalog.builtin(id) != null
             }
-            var favorites = s.favoriteIds.filter { known(it) }
+            var favorites = s.favoriteIds.filter { known(it) }.distinct()
             if (favorites.isEmpty()) {
                 favorites = InstrumentsState.DEFAULT_FAVORITES.filter { known(it) }
             }
@@ -299,7 +299,8 @@ class InstrumentsStore(
         // 古箏收藏遷移（母本旗標 laurent_fav_guzheng_removed_v1）：
         // 未遷移過且收藏 >1 且含古箏 → 移除一次；其後手動加回保留。
         if (!s.guzhengFavMigrationDone) {
-            var favorites = s.favoriteIds
+            // distinct 一併覆蓋目錄降級跳過健全化的路徑；size 判定在去重之後。
+            var favorites = s.favoriteIds.distinct()
             if (favorites.size > 1 && favorites.contains("guzheng")) {
                 favorites = favorites - "guzheng"
             }
@@ -307,7 +308,11 @@ class InstrumentsStore(
         }
         synchronized(lock) {
             _state.value = s
-            persist(serialize(s))
+            // 僅在健全化／遷移真的改動狀態時才 persist：此前無條件回寫，
+            // 橋樑每次 restore 都觸發一輪落盤（且與 Repository 側回環互餵）。
+            // 以 serialize 前後比較判定（restored 為解碼原值、s 為健全化後）。
+            val serialized = serialize(s)
+            if (serialized != serialize(restored)) persist(serialized)
         }
     }
 

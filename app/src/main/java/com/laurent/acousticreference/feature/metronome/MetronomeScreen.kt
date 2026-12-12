@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.laurent.acousticreference.ui.layout.AppWindowLayout
+import com.laurent.acousticreference.ui.theme.LocalTunerPalette
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
@@ -282,6 +283,7 @@ enum class MetroPanel { SIGNATURE, SUBDIVISION, TIMBRE, PRESET, RAMP }
 
 @Composable
 private fun HintRow(viewModel: MetronomeViewModel, state: MetronomeUiState, compact: Boolean) {
+    val palette = LocalTunerPalette.current
     val isCountIn = state.displayIsCountIn && state.isPlaying
     // 觸控目標 ≥48dp（此前高 20/26dp）：文字垂直置中於 48dp 命中區。
     Box(
@@ -295,7 +297,7 @@ private fun HintRow(viewModel: MetronomeViewModel, state: MetronomeUiState, comp
         Text(
             text = viewModel.hintText(),
             fontSize = 12.sp, fontWeight = FontWeight.Medium,
-            color = if (isCountIn) MaterialTheme.colorScheme.tertiary
+            color = if (isCountIn) palette.warn
                 else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
             maxLines = 1,
@@ -388,13 +390,15 @@ private fun BeatDotCell(
     modifier: Modifier = Modifier,
 ) {
     val pulse by viewModel.pulseRender.collectAsStateWithLifecycle()
-    val accent = MaterialTheme.colorScheme.primary
+    // 功能色走語義色票，不借道 Material You 動態取色（狀態色被壁紙染色會破壞判讀）。
+    val palette = LocalTunerPalette.current
+    val accent = palette.accent
     val base = when (lvl) { 3 -> 44f; 2 -> 40f; 1 -> 35f; else -> 31f }
     val diameter = minOf(base, maxOf(24f, slotDp - 10f))
     val p = if (isCurrent) pulse.value else 0.0
     val sb = when (lvl) { 3 -> 0.14; 2 -> 0.10; else -> 0.07 }
     val glowColor = if (pulse.isCountIn && isCurrent) {
-        MaterialTheme.colorScheme.tertiary
+        palette.warn
     } else {
         accent
     }
@@ -412,7 +416,11 @@ private fun BeatDotCell(
             modifier = Modifier.height(if (compact) 40.dp else 46.dp),
         ) {
             // 光暈：accent 色徑向漸層至全透明、隨脈衝放大（母本 ::before）。
-            Canvas(modifier = Modifier.size(68.dp)) {
+            // 不用定尺寸 68dp：外層 Box 定高 40/46dp 會把 Canvas 高度鉗到
+            // Box 高、光暈上下被裁；改 fillMaxSize 以 minDimension 繪製，
+            // 半徑正規化使峰值恰為 r（原 0.85→1.15 倍率除以 1.15），
+            // 不破壞整頁定高版面（Box 改 68dp 會令圓點列超高、擠壓舞台）。
+            Canvas(modifier = Modifier.fillMaxSize()) {
                 val r = size.minDimension / 2
                 drawCircle(
                     brush = Brush.radialGradient(
@@ -422,14 +430,21 @@ private fun BeatDotCell(
                         ),
                         center = center, radius = r,
                     ),
-                    radius = r * (0.85f + (p * 0.3).toFloat()),
+                    radius = r * (0.85f + (p * 0.3).toFloat()) / 1.15f,
                 )
             }
-            // 本體（依等級樣式）。
+            // 本體（依等級樣式）。脈衝放大走 graphicsLayer：版面尺寸恆
+            // diameter，不被外層定高 Box 鉗制（diameter×scale 曾超高被裁，
+            // 且子件定尺寸時本體其實未真正放大）。
             val scale = 1f + (sb * p).toFloat()
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.size((diameter * scale).dp),
+                modifier = Modifier
+                    .size(diameter.dp)
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                    },
             ) {
                 when (lvl) {
                     3 -> Box(
@@ -481,7 +496,7 @@ private fun BeatDotCell(
                 Text(
                     "${pillar + 1}",
                     fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                    color = if (lvl == 3) Color.White
+                    color = if (lvl == 3) MaterialTheme.colorScheme.onPrimary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -508,7 +523,9 @@ private fun StageRow(
             maxHeight >= 320.dp -> 248.dp
             else -> 208.dp
         }
-        val dialSize = minOf(dialCap, maxOf(72.dp, minOf(maxHeight, (maxWidth.value * 0.56f).dp)))
+        // 上限同時受可用高約束、不設下限硬撐：舞台被壓扁時錶盤跟著
+        // 縮小（72dp 下限曾在矮舞台溢出遮擋相鄰列）。
+        val dialSize = minOf(dialCap, maxHeight, (maxWidth.value * 0.56f).dp)
         Row(
             modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.CenterVertically,
@@ -530,7 +547,7 @@ private fun BpmDialView(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val dial by viewModel.dial.collectAsStateWithLifecycle()
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = LocalTunerPalette.current.accent
     val ratio = (state.settings.bpm - MetronomeSettings.BPM_MIN).toFloat() /
         (state.settings.bpmMaxNow - MetronomeSettings.BPM_MIN)
 
@@ -719,6 +736,7 @@ private fun BpmFaderView(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val dial by viewModel.dial.collectAsStateWithLifecycle()
+    val accent = LocalTunerPalette.current.accent
     val railH = maxOf(36.dp, railHeight - 36.dp)
     val fillH = maxOf(14.dp, railH * dial.faderRatio.toFloat())
 
@@ -808,8 +826,8 @@ private fun BpmFaderView(
                     .background(
                         Brush.verticalGradient(
                             listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.90f),
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.65f),
+                                accent.copy(alpha = 0.90f),
+                                accent.copy(alpha = 0.65f),
                             )
                         )
                     ),
@@ -924,7 +942,7 @@ private fun BpmEditorRow(viewModel: MetronomeViewModel, onClose: () -> Unit) {
             },
         ) {
             Text("确定", fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary)
+                color = LocalTunerPalette.current.accent)
         }
     }
 }
@@ -1081,7 +1099,10 @@ private fun WideMenuRow(
 
 @Composable
 private fun StartButton(viewModel: MetronomeViewModel, state: MetronomeUiState, compact: Boolean) {
+    // container 保持 colorScheme.primary、字色以 onPrimary 配對
+    // （palette.accent 深色值配白字對比僅約 3.65，不足）。
     val accent = MaterialTheme.colorScheme.primary
+    val onAccent = MaterialTheme.colorScheme.onPrimary
     // 僅播放時建無限動畫，未播放不驅動動畫時鐘（省電）。
     val breathe = if (state.isPlaying) {
         val transition = rememberInfiniteTransition(label = "metro-breathe")
@@ -1109,19 +1130,19 @@ private fun StartButton(viewModel: MetronomeViewModel, state: MetronomeUiState, 
                     modifier = Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(state.rampState.progress.toFloat())
-                        .background(Color.White.copy(alpha = 0.22f)),
+                        .background(onAccent.copy(alpha = 0.22f)),
                 )
             }
             if (state.isPlaying && breathe > 0f) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.White.copy(alpha = breathe)),
+                        .background(onAccent.copy(alpha = breathe)),
                 )
             }
             Text(
                 if (state.isPlaying) "停止节拍器 · STOP" else "启动节拍器 · START",
-                fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White,
+                fontSize = 16.sp, fontWeight = FontWeight.Bold, color = onAccent,
                 modifier = Modifier.align(Alignment.Center),
             )
         }

@@ -320,6 +320,7 @@ fun CustomRampSheet(viewModel: MetronomeViewModel, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             modifier = Modifier
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -401,7 +402,11 @@ fun GroupingSheet(viewModel: MetronomeViewModel, onDismiss: () -> Unit) {
     val draftValid = draftSum == s.beatsPerBar && draft.isNotEmpty()
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        Column(modifier = Modifier.padding(bottom = 24.dp)) {
+        Column(
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 24.dp),
+        ) {
             PanelTitle("重音分组")
             for (preset in presets) {
                 CheckRow(
