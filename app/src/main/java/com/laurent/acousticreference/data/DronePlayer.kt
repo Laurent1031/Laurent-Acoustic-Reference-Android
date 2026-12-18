@@ -5,6 +5,13 @@ import kotlinx.coroutines.flow.StateFlow
 /** Drone 播放狀態（音頻層回報，UI 只讀）。 */
 data class DronePlaybackState(
     val isPlaying: Boolean = false,
+    /**
+     * 音頻焦點暫時丟失而暫停中：不出聲、焦點恢復自動續播。
+     * 此時 [isPlaying] 仍為 true（播放意圖保留），UI／通知須以
+     * 本欄呈現暫停態；永久丟失則 isPlaying 落 false 並寫
+     * [errorMessage]。
+     */
+    val isPausedByInterruption: Boolean = false,
     val timbre: DroneTimbre = DroneTimbre.OBOE,
     /** 目前輸出頻率（Hz）；音高跟隨開啟時由調音側逐幀更新。 */
     val frequencyHz: Double = 0.0,

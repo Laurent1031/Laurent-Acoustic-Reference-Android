@@ -18,6 +18,12 @@ import org.json.JSONObject
  *    數值一律鉗制（a4 [430,450]、容差 [0.5,10]、玻璃 [8,96] 等，口徑與 StateJson 一致）。
  * 3. 警告與摘要以 zh-CN 源串組裝（顯示端經 L10n 查表本地化；含插值者在組裝期
  *    以 format 鍵本地化），與 iOS 返修批 7・A5 的裁決一致。
+ * 4. 原生擴展鍵（selectedInstId／nativeMetronome*／tuningHapticsOn／
+ *    nativeThemeMode／tunerDisplayMode／dynamicColorEnabled 等，見
+ *    BackupExporter）：有鍵以精確值為準、覆蓋母本形狀推導值；舊版備份
+ *    缺鍵退回原語義（selected 收斂 primary、節拍器只還原預設、pit 不還原），
+ *    不崩、不清現行值。nativeMetronomeDefault 為 JSON null 是「明示未設
+ *    默認」，與缺鍵區分（[ImportPlan.metronomeDefaultSet]）。
  */
 object BackupImporter {
 
@@ -33,6 +39,8 @@ object BackupImporter {
         val hasSettings: Boolean = false,
         // profile 段：
         val primaryInstrumentId: String? = null,
+        /** 原生擴展 selectedInstId；null = 舊備份未提供（套用時 selected 收斂 primary）。 */
+        val selectedInstrumentId: String? = null,
         val favoriteInstrumentIds: List<String>? = null,
         val customInstruments: List<Instrument>? = null,
         val a4: Double? = null,
@@ -46,18 +54,38 @@ object BackupImporter {
         val justTonicPc: Int? = null,
         val autoMicOnEnter: Boolean? = null,
         val metronomeDefault: MetronomeSettings? = null,
+        /**
+         * true = 備份明示了預設態（原生擴展鍵存在，值可為 null＝未設默認，
+         * 套用時清除現行預設）；false = 舊備份，僅 [metronomeDefault] 非 null
+         * 時才覆寫（母本 default* 推導）。
+         */
+        val metronomeDefaultSet: Boolean = false,
+        /** 原生擴展：目前節拍器整組；null = 舊備份未提供（保留現行值）。 */
+        val metronomeSettings: MetronomeSettings? = null,
         val metronomeUserPresets: List<MetronomePreset>? = null,
         // settings 段：
         val language: AppLanguage? = null,
         val appMode: AppMode? = null,
         val hapticsOn: Boolean? = null,
         val soundsOn: Boolean? = null,
+        /** 原生擴展 tuningHapticsOn；null = 舊備份未提供（保留現行值）。 */
+        val tuningHapticsOn: Boolean? = null,
         val themePreference: AppTheme? = null,
+        /** 原生擴展 tunerDisplayMode；null = 舊備份未提供（保留現行值）。 */
+        val tunerDisplayMode: TunerDisplayMode? = null,
+        /** 原生擴展 dynamicColorEnabled；null = 舊備份未提供（保留現行值）。 */
+        val dynamicColorEnabled: Boolean? = null,
         val glassOpacity: Int? = null,
         // 背景（兩段共用映射）：
         val bgKind: String? = null,
         val bgColorHex: String? = null,
         val customBgImageData: ByteArray? = null,
+        /**
+         * true = 備份明示背景非 image，套用時清除現行背景圖檔（防舊圖殘留
+         * 日後切回 image 時復活）；bgKind=image 但圖被省略（bgOmitted）時
+         * 為 false，不清現行圖（母本導出省略機制的既有保護）。
+         */
+        val clearCustomBgImage: Boolean = false,
         // 審計面：
         val unmappedKeys: List<String> = emptyList(),
         val warnings: List<String> = emptyList(),
@@ -69,6 +97,7 @@ object BackupImporter {
             if (other !is ImportPlan) return false
             return hasProfile == other.hasProfile && hasSettings == other.hasSettings &&
                 primaryInstrumentId == other.primaryInstrumentId &&
+                selectedInstrumentId == other.selectedInstrumentId &&
                 favoriteInstrumentIds == other.favoriteInstrumentIds &&
                 customInstruments == other.customInstruments && a4 == other.a4 &&
                 pitchMode == other.pitchMode && damping == other.damping &&
@@ -77,11 +106,18 @@ object BackupImporter {
                 temperament == other.temperament && justTonicPc == other.justTonicPc &&
                 autoMicOnEnter == other.autoMicOnEnter &&
                 metronomeDefault == other.metronomeDefault &&
+                metronomeDefaultSet == other.metronomeDefaultSet &&
+                metronomeSettings == other.metronomeSettings &&
                 metronomeUserPresets == other.metronomeUserPresets &&
                 language == other.language && appMode == other.appMode &&
                 hapticsOn == other.hapticsOn && soundsOn == other.soundsOn &&
-                themePreference == other.themePreference && glassOpacity == other.glassOpacity &&
+                tuningHapticsOn == other.tuningHapticsOn &&
+                themePreference == other.themePreference &&
+                tunerDisplayMode == other.tunerDisplayMode &&
+                dynamicColorEnabled == other.dynamicColorEnabled &&
+                glassOpacity == other.glassOpacity &&
                 bgKind == other.bgKind && bgColorHex == other.bgColorHex &&
+                clearCustomBgImage == other.clearCustomBgImage &&
                 ((customBgImageData == null && other.customBgImageData == null) ||
                     (customBgImageData != null && other.customBgImageData != null &&
                         customBgImageData.contentEquals(other.customBgImageData))) &&
@@ -104,6 +140,7 @@ object BackupImporter {
         var hasProfile = false
         var hasSettings = false
         var primaryInstrumentId: String? = null
+        var selectedInstrumentId: String? = null
         var favoriteInstrumentIds: List<String>? = null
         var customInstruments: List<Instrument>? = null
         var a4: Double? = null
@@ -117,12 +154,17 @@ object BackupImporter {
         var justTonicPc: Int? = null
         var autoMicOnEnter: Boolean? = null
         var metronomeDefault: MetronomeSettings? = null
+        var metronomeDefaultSet = false
+        var metronomeSettings: MetronomeSettings? = null
         var metronomeUserPresets: List<MetronomePreset>? = null
         var language: AppLanguage? = null
         var appMode: AppMode? = null
         var hapticsOn: Boolean? = null
         var soundsOn: Boolean? = null
+        var tuningHapticsOn: Boolean? = null
         var themePreference: AppTheme? = null
+        var tunerDisplayMode: TunerDisplayMode? = null
+        var dynamicColorEnabled: Boolean? = null
         var glassOpacity: Int? = null
         var bgKind: String? = null
         var bgColorHex: String? = null
@@ -130,20 +172,32 @@ object BackupImporter {
         val warnings = mutableListOf<String>()
 
         fun build(unmappedKeys: List<String>): ImportPlan {
+            // 背景圖清除判定以兩段映射後的最終 bgKind 為準（settings 段後寫勝出）：
+            // 明示非 image → 清舊圖檔且丟棄段內矛盾的圖資料；image 但無圖
+            // （省略）或未提供 bgKind（舊備份）→ 不動現行圖。
+            val clearBg = bgKind != null && bgKind != "image"
             val plan = ImportPlan(
                 hasProfile = hasProfile, hasSettings = hasSettings,
                 primaryInstrumentId = primaryInstrumentId,
+                selectedInstrumentId = selectedInstrumentId,
                 favoriteInstrumentIds = favoriteInstrumentIds,
                 customInstruments = customInstruments, a4 = a4, pitchMode = pitchMode,
                 damping = damping, toleranceCents = toleranceCents, noiseGate = noiseGate,
                 droneTimbre = droneTimbre, droneFollow = droneFollow,
                 temperament = temperament, justTonicPc = justTonicPc,
                 autoMicOnEnter = autoMicOnEnter, metronomeDefault = metronomeDefault,
+                metronomeDefaultSet = metronomeDefaultSet,
+                metronomeSettings = metronomeSettings,
                 metronomeUserPresets = metronomeUserPresets, language = language,
                 appMode = appMode, hapticsOn = hapticsOn, soundsOn = soundsOn,
-                themePreference = themePreference, glassOpacity = glassOpacity,
+                tuningHapticsOn = tuningHapticsOn,
+                themePreference = themePreference,
+                tunerDisplayMode = tunerDisplayMode,
+                dynamicColorEnabled = dynamicColorEnabled,
+                glassOpacity = glassOpacity,
                 bgKind = bgKind, bgColorHex = bgColorHex,
-                customBgImageData = customBgImageData,
+                customBgImageData = if (clearBg) null else customBgImageData,
+                clearCustomBgImage = clearBg,
                 unmappedKeys = unmappedKeys, warnings = warnings.toList(),
                 summaryLines = emptyList(),
             )
@@ -218,11 +272,16 @@ object BackupImporter {
         "defaultGapSoundBars", "defaultGapSilentBars",
         "defaultGrouping",
         "bgKind", "bgColor", "customBgDataUrl",
+        // 原生擴展鍵（BackupExporter 寫出，往返不丟欄）：
+        "selectedInstId", "nativeMetronomeSettings", "nativeMetronomeDefault",
     )
 
     private val KNOWN_SETTINGS_KEYS = setOf(
         "lang", "mode", "hapticsOn", "soundsOn", "themeMode",
         "glassAlpha", "bgKind", "bgColor", "customBgDataUrl",
+        // 原生擴展鍵：
+        "tuningHapticsOn", "nativeThemeMode", "tunerDisplayMode",
+        "dynamicColorEnabled",
     )
 
     // MARK: profile 段
@@ -277,7 +336,8 @@ object BackupImporter {
             }
         }
 
-        // 主樂器：可解析才映射（套用時同時設為選中樂器——母本匯入後重載即以 primary 為目前樂器）。
+        // 主樂器：可解析才映射（套用時同時設為選中樂器——母本匯入後重載即以 primary 為目前樂器；
+        // 原生擴展 selectedInstId 存在時選中態以其為準，可與 primary 不同）。
         profile.optStringOrNull("primaryInstId")?.let { s ->
             if (catalogIds.contains(s)) {
                 b.primaryInstrumentId = s
@@ -285,9 +345,49 @@ object BackupImporter {
                 b.warnings.add("primaryInstId 指向不存在的乐器，已跳过")
             }
         }
+        profile.optStringOrNull("selectedInstId")?.let { s ->
+            if (catalogIds.contains(s)) {
+                b.selectedInstrumentId = s
+            } else {
+                b.warnings.add("selectedInstId 指向不存在的乐器，已跳过")
+            }
+        }
 
         mapMetronomeDefault(profile, b)
+        mapNativeMetronome(profile, b)
         mapUserPresets(profile, b)
+    }
+
+    /**
+     * 原生擴展節拍器整組（StateJson 形狀，解碼鉗制與落盤同口徑）：
+     * 目前值與預設分開還原，覆蓋母本 default* 推導的預設。
+     * nativeMetronomeDefault 鍵存在但為 JSON null＝明示未設默認
+     * （metronomeDefaultSet=true、值 null，套用時清除）；鍵不存在
+     * （舊備份）不觸碰推導結果。型別漂移（非物件非 null）記警告跳過。
+     */
+    private fun mapNativeMetronome(profile: JSONObject, b: PlanBuilder) {
+        if (profile.has("nativeMetronomeSettings")) {
+            val obj = profile.optJSONObject("nativeMetronomeSettings")
+            if (obj != null) {
+                b.metronomeSettings = StateJson.decodeMetronomeSettings(obj)
+            } else if (!profile.isNull("nativeMetronomeSettings")) {
+                b.warnings.add("nativeMetronomeSettings 格式无法识别，已跳过")
+            }
+        }
+        if (profile.has("nativeMetronomeDefault")) {
+            when {
+                profile.isNull("nativeMetronomeDefault") -> {
+                    b.metronomeDefault = null
+                    b.metronomeDefaultSet = true
+                }
+                profile.optJSONObject("nativeMetronomeDefault") != null -> {
+                    b.metronomeDefault = StateJson.decodeMetronomeSettings(
+                        profile.optJSONObject("nativeMetronomeDefault")!!)
+                    b.metronomeDefaultSet = true
+                }
+                else -> b.warnings.add("nativeMetronomeDefault 格式无法识别，已跳过")
+            }
+        }
     }
 
     /** 節拍器預設參數：母本五欄任一出現即組成整份快照；原生擴展七鍵一併讀回（往返不丟欄）。 */
@@ -367,7 +467,8 @@ object BackupImporter {
                     subdivision = (dict.optIntOrNull("subdivision") ?: 1).coerceIn(1, 5),
                     timbre = MetronomeTimbre.fromWire(dict.optStringOrNull("timbre"))
                         ?: MetronomeTimbre.WOODBLOCK,
-                    builtin = false,
+                    // 原生擴展 builtin；舊備份／母本形狀無此鍵退 false。
+                    builtin = dict.optBooleanOrNull("builtin") ?: false,
                 )
             )
         }
@@ -377,6 +478,9 @@ object BackupImporter {
     /**
      * 母本自訂樂器形狀：{id, cat, catLabel, name, en, keyName, trans, minF, maxF}
      * ——音域以頻率存，原生 Instrument 同樣以頻率存，直搬零換算。
+     * 原生擴展四鍵（refTargets／stringNotes／isGuzheng／isCustom）有則還原、
+     * 無則退母本語義（null／null／false／true）。
+     * en／keyName 鍵存在但為空字串時原值保留（往返不改寫）；僅缺鍵才合成預設。
      * 壞筆（缺 id／name、maxF ≤ minF）整筆跳過並記數。
      */
     private fun mapCustomInstruments(raw: JSONArray?, b: PlanBuilder): List<Instrument> {
@@ -399,6 +503,19 @@ object BackupImporter {
             }
             val trans = (dict.optIntOrNull("trans") ?: 0).coerceIn(-24, 24)
             val pc = TunerSettings.normalizePc(trans)
+            // 原生擴展 refTargets：逐筆容錯（壞筆丟該筆）；缺鍵退 null，
+            // 空陣列還原為空清單（與 null 區分，同 StateJson 口徑）。
+            val refTargets = dict.optJSONArray("refTargets")?.let { arr ->
+                (0 until arr.length()).mapNotNull { i ->
+                    arr.optJSONObject(i)?.let { t ->
+                        val note = t.optStringOrNull("note")
+                        val label = t.optStringOrNull("label")
+                        if (note != null && label != null) {
+                            InstrumentRefTarget(note, label)
+                        } else null
+                    }
+                }
+            }
             result.add(
                 Instrument(
                     id = id,
@@ -406,14 +523,17 @@ object BackupImporter {
                         ?: InstrumentCategory.CUSTOM,
                     categoryLabel = dict.optStringOrNull("catLabel") ?: "CUSTOM · 自訂樂器",
                     name = name,
-                    englishName = dict.optStringOrNull("en")?.takeIf { it.isNotEmpty() } ?: "Custom",
+                    // 鍵存在（含空字串）原值保留；缺鍵才合成（母本保存處理同式）。
+                    englishName = dict.optStringOrNull("en") ?: "Custom",
                     keyName = dict.optStringOrNull("keyName")
                         ?: "1 = ${NOTE_NAMES[pc]}",
                     transposition = trans,
                     minFrequency = maxOf(20.0, minF),
                     maxFrequency = minOf(20000.0, maxF),
-                    refTargets = null, stringNotes = null,
-                    isGuzheng = false, isCustom = true,
+                    refTargets = refTargets,
+                    stringNotes = dict.optStringList("stringNotes"),
+                    isGuzheng = dict.optBooleanOrNull("isGuzheng") ?: false,
+                    isCustom = dict.optBooleanOrNull("isCustom") ?: true,
                 )
             )
         }
@@ -445,6 +565,8 @@ object BackupImporter {
         }
         settings.optBooleanOrNull("hapticsOn")?.let { b.hapticsOn = it }
         settings.optBooleanOrNull("soundsOn")?.let { b.soundsOn = it }
+        // 原生擴展：調音觸感開關（舊備份缺鍵保留現行值）。
+        settings.optBooleanOrNull("tuningHapticsOn")?.let { b.tuningHapticsOn = it }
         settings.optStringOrNull("themeMode")?.let { s ->
             when (s) {
                 "system" -> b.themePreference = AppTheme.SYSTEM
@@ -454,6 +576,24 @@ object BackupImporter {
                 else -> b.warnings.add("themeMode 值无法识别，已跳过")
             }
         }
+        // 原生擴展精確主題（含 pit）：可識別時覆蓋 themeMode 收斂值；
+        // 無法識別只記警告、保留 themeMode 結果（舊備份無此鍵不觸發）。
+        settings.optStringOrNull("nativeThemeMode")?.let { s ->
+            val exact = AppTheme.fromWire(s)
+            if (exact != null) {
+                b.themePreference = exact
+            } else {
+                b.warnings.add("nativeThemeMode 值无法识别，已跳过")
+            }
+        }
+        // 原生擴展：指針／頻閃、動態取色（舊備份缺鍵保留現行值）。
+        settings.optStringOrNull("tunerDisplayMode")?.let { s ->
+            b.tunerDisplayMode = TunerDisplayMode.fromWire(s)
+            if (b.tunerDisplayMode == null) {
+                b.warnings.add("tunerDisplayMode 值无法识别，已跳过")
+            }
+        }
+        settings.optBooleanOrNull("dynamicColorEnabled")?.let { b.dynamicColorEnabled = it }
         settings.optIntOrNull("glassAlpha")?.let {
             b.glassOpacity = AppState.clampGlass(it)
         }
@@ -475,12 +615,12 @@ object BackupImporter {
             }
         }
         dict.optStringOrNull("bgColor")?.let { s ->
-            if (s.isNotEmpty()) {
-                if (AppState.parseHexColor(s) != null) {
-                    b.bgColorHex = s
-                } else {
-                    b.warnings.add("bgColor 值无法识别，已跳过")
-                }
+            // 空字串＝明示未設色票，照樣映射（套用時清現行 bgColor，
+            // 往返不殘留舊色）；非空須可解析為 #RRGGBB。
+            if (s.isEmpty() || AppState.parseHexColor(s) != null) {
+                b.bgColorHex = s
+            } else {
+                b.warnings.add("bgColor 值无法识别，已跳过")
             }
         }
         dict.optStringOrNull("customBgDataUrl")?.let { s ->

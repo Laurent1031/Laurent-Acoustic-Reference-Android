@@ -76,13 +76,21 @@ import kotlin.math.sqrt
  */
 class EngineDronePlayer(
     private val shared: SharedAudioEngine,
-) : DronePlayer {
+) : DronePlayer, AudioInterruptionListener {
 
     private val _state = MutableStateFlow(DronePlaybackState())
     override val state: StateFlow<DronePlaybackState> = _state.asStateFlow()
 
     @Volatile
     private var playing: Boolean = false
+
+    /** 焦點中斷暫停：渲染迴圈據此停推送（相位不推進），恢復續播。 */
+    @Volatile
+    private var pausedByInterruption: Boolean = false
+
+    init {
+        shared.addInterruptionListener(this)
+    }
 
     @Volatile
     private var stopRequested: Boolean = false
@@ -131,8 +139,11 @@ class EngineDronePlayer(
         tineTriggerPending = true
         stopRequested = false
         playing = true
+        // 焦點中斷中啟動：入暫停態，渲染迴圈等恢復事件再出聲。
+        pausedByInterruption = shared.isPausedByInterruption
         _state.value = DronePlaybackState(
             isPlaying = true,
+            isPausedByInterruption = pausedByInterruption,
             timbre = timbre,
             frequencyHz = frequencyHz,
             errorMessage = null,
@@ -169,11 +180,38 @@ class EngineDronePlayer(
         renderThread?.join(500)
         renderThread = null
         playing = false
+        pausedByInterruption = false
         if (holdsLease) {
             holdsLease = false
             shared.release()
         }
-        _state.value = _state.value.copy(isPlaying = false, errorMessage = null)
+        _state.value = _state.value.copy(
+            isPlaying = false,
+            isPausedByInterruption = false,
+            errorMessage = null,
+        )
+    }
+
+    // MARK: - AudioInterruptionListener（主線程，SharedAudioEngine 廣播）
+
+    override fun onInterruptionPaused() {
+        if (!playing || pausedByInterruption) return
+        pausedByInterruption = true
+        _state.value = _state.value.copy(isPausedByInterruption = true)
+    }
+
+    override fun onInterruptionResumed() {
+        if (!playing || !pausedByInterruption) return
+        pausedByInterruption = false
+        _state.value = _state.value.copy(isPausedByInterruption = false)
+    }
+
+    @Synchronized
+    override fun onInterruptionLost() {
+        if (!playing) return
+        // 永久丟失：停播並如實更新狀態（既有 L10n 鍵），不假裝在播。
+        stop()
+        _state.value = _state.value.copy(errorMessage = "基准音因中断停止，未自动恢复")
     }
 
     private fun renderLoop() {
@@ -256,7 +294,20 @@ class EngineDronePlayer(
         var tinePhase = 0.0
         var tineTime = 1.0
 
+        var wasPausedByInterruption = false
         while (true) {
+            if (pausedByInterruption) {
+                // 焦點中斷暫停：停推送、相位與濾波狀態凍結，恢復
+                // 後增益自 0 以常態 τ 淡入（不爆音、不補播）。
+                wasPausedByInterruption = true
+                if (stopRequested) break
+                sleepQuietly(20)
+                continue
+            }
+            if (wasPausedByInterruption) {
+                wasPausedByInterruption = false
+                currentGain = 0.0
+            }
             val targetFreq = currentFrequencyHz
             if (targetFreq <= 0.0) {
                 // 無有效頻率：靜默等待（狀態異常防禦，不出聲不退出）。

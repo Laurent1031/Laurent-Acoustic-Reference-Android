@@ -22,7 +22,8 @@ data class TunerSettings(
     val soundsOn: Boolean = true,
     /**
      * 調音觸感開關（iOS 原生專屬，母本無）：門控調音專屬觸感層（接近漸強提示、
-     * 入容差輕震、鎖定棘輪）。與總開關疊加生效。原生專屬開關不隨備份遷移（iOS 同）。
+     * 入容差輕震、鎖定棘輪）。與總開關疊加生效。原生專屬開關，備份走
+     * settings 段原生擴展鍵 tuningHapticsOn 遷移（舊備份缺鍵保留現行值）。
      */
     val tuningHapticsOn: Boolean = true,
 ) {

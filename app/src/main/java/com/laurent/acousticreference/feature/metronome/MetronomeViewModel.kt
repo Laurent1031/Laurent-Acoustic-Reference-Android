@@ -1,5 +1,7 @@
 package com.laurent.acousticreference.feature.metronome
 
+import com.laurent.acousticreference.data.L10n
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
@@ -626,16 +628,22 @@ class MetronomeViewModel(
         val s = _state.value
         if (s.isPlaying) {
             if (s.displayIsCountIn) {
-                return "● 预备拍 · 第 ${s.displayBeat + 1}/${settings.beatsInBar} 拍 (${settings.bpm} BPM)"
+                return "● " + L10n.t(
+                    "预备拍 · 第 %d/%d 拍 (%d BPM)",
+                    s.displayBeat + 1, settings.beatsInBar, settings.bpm,
+                )
             }
             val suffix = if (settings.isDottedBeat) {
                 " (♩. ${settings.bpm} BPM)"
             } else {
                 " (${settings.bpm} BPM)"
             }
-            return "● 第 ${s.displayBar} 小节 · 第 ${s.displayBeat + 1}/${s.displayBeatsInBar} 拍" + suffix
+            return "● " + L10n.t(
+                "第 %d 小节 · 第 %d/%d 拍",
+                s.displayBar, s.displayBeat + 1, s.displayBeatsInBar,
+            ) + suffix
         }
-        return "点击拍柱切换：强拍 / 次强 / 弱拍 / 静音"
+        return L10n.t("点击拍柱切换：强拍 / 次强 / 弱拍 / 静音")
     }
 
     // MARK: - 拍點事件 → 脈衝（母本 strikePulse）

@@ -19,6 +19,14 @@ import kotlinx.coroutines.flow.StateFlow
  */
 interface MetronomePlayer {
     val isPlaying: StateFlow<Boolean>
+
+    /**
+     * 音頻焦點暫時丟失（來電／其他 App 搶佔）而暫停中：調度已凍結、
+     * 不出聲，焦點恢復自動續播。此時 [isPlaying] 仍為 true（播放
+     * 意圖保留），UI 須以本流呈現暫停態，不得假裝在播；永久丟失
+     * 則 [isPlaying] 落 false 並寫 [lastError]。
+     */
+    val isPausedByInterruption: StateFlow<Boolean>
     val diagnostics: StateFlow<MetronomeDiagnostics>
     val lastError: StateFlow<String?>
 

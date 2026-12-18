@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.laurent.acousticreference.data.L10n
 
 /**
  * 節拍器選單面板群（規格書 §3.1）：對照 iOS 返修批 11 的原生選單卡片
@@ -84,7 +85,7 @@ fun MetronomePanelSheet(
 @Composable
 private fun PanelTitle(text: String) {
     Text(
-        text, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+        L10n.t(text), fontSize = 15.sp, fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
     )
 }
@@ -135,9 +136,9 @@ private fun SignaturePanel(
     // 附點計拍（母本獨立分區）：僅八分拍號顯示。
     if (s.beatUnit == 8) {
         ListItem(
-            headlineContent = { Text("附点计拍", fontSize = 15.sp) },
+            headlineContent = { Text(L10n.t("附点计拍"), fontSize = 15.sp) },
             supportingContent = {
-                Text("以附点四分音符为一拍（6/8、9/8、12/8）", fontSize = 12.sp)
+                Text(L10n.t("以附点四分音符为一拍（6/8、9/8、12/8）"), fontSize = 12.sp)
             },
             trailingContent = {
                 Switch(
@@ -157,7 +158,7 @@ private fun SubdivisionPanel(
 ) {
     PanelTitle("细分")
     for ((value, label) in MetronomeSettings.subdivisionOptions) {
-        CheckRow(title = label, checked = state.settings.subdivision == value) {
+        CheckRow(title = L10n.t(label), checked = state.settings.subdivision == value) {
             viewModel.setSubdivision(value)
             onDismiss()
         }
@@ -172,7 +173,7 @@ private fun TimbrePanel(
 ) {
     PanelTitle("音色")
     for (timbre in MetronomeTimbre.entries) {
-        CheckRow(title = timbre.sourceName, checked = state.settings.timbre == timbre) {
+        CheckRow(title = L10n.t(timbre.sourceName), checked = state.settings.timbre == timbre) {
             viewModel.setTimbre(timbre)
             onDismiss()
         }
@@ -188,12 +189,12 @@ private fun PresetPanel(
     onDeletePreset: () -> Unit,
 ) {
     PanelTitle("预设")
-    Text("内置", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+    Text(L10n.t("内置"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
     for (preset in MetronomePreset.builtins) {
         CheckRow(
-            title = preset.name,
+            title = L10n.t(preset.name),
             checked = state.activePresetId == preset.id,
         ) {
             viewModel.applyPreset(preset)
@@ -201,7 +202,7 @@ private fun PresetPanel(
         }
     }
     if (state.userPresets.isNotEmpty()) {
-        Text("我的预设", fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+        Text(L10n.t("我的预设"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         for (preset in state.userPresets) {
@@ -215,13 +216,13 @@ private fun PresetPanel(
         }
     }
     HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
-    CheckRow(title = "保存当前为预设", checked = false) {
+    CheckRow(title = L10n.t("保存当前为预设"), checked = false) {
         onDismiss()
         onSavePreset()
     }
     val active = state.activePreset
     if (active != null && !active.builtin) {
-        CheckRow(title = "删除当前预设", checked = false, destructive = true) {
+        CheckRow(title = L10n.t("删除当前预设"), checked = false, destructive = true) {
             onDismiss()
             onDeletePreset()
         }
@@ -237,7 +238,7 @@ private fun RampPanel(
     PanelTitle("渐速")
     for (scheme in RampQuickScheme.all) {
         CheckRow(
-            title = scheme.label,
+            title = L10n.t(scheme.label),
             checked = viewModel.rampSchemeChecked(scheme),
         ) {
             if (scheme.id == "custom") {
@@ -258,13 +259,13 @@ fun SavePresetDialog(viewModel: MetronomeViewModel, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("保存预设") },
+        title = { Text(L10n.t("保存预设")) },
         text = {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
                 singleLine = true,
-                label = { Text("预设名称") },
+                label = { Text(L10n.t("预设名称")) },
             )
         },
         confirmButton = {
@@ -272,10 +273,10 @@ fun SavePresetDialog(viewModel: MetronomeViewModel, onDismiss: () -> Unit) {
                 onClick = {
                     if (viewModel.savePreset(name)) onDismiss()
                 },
-            ) { Text("保存") }
+            ) { Text(L10n.t("保存")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = onDismiss) { Text(L10n.t("取消")) }
         },
     )
 }
@@ -284,8 +285,8 @@ fun SavePresetDialog(viewModel: MetronomeViewModel, onDismiss: () -> Unit) {
 fun DeletePresetDialog(viewModel: MetronomeViewModel, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("删除预设") },
-        text = { Text("确定要删除当前预设吗？此操作无法撤销。") },
+        title = { Text(L10n.t("删除预设")) },
+        text = { Text(L10n.t("确定要删除当前预设吗？此操作无法撤销。")) },
         confirmButton = {
             TextButton(
                 onClick = {
@@ -293,11 +294,11 @@ fun DeletePresetDialog(viewModel: MetronomeViewModel, onDismiss: () -> Unit) {
                     onDismiss()
                 },
             ) {
-                Text("删除", color = MaterialTheme.colorScheme.error)
+                Text(L10n.t("删除"), color = MaterialTheme.colorScheme.error)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("取消") }
+            TextButton(onClick = onDismiss) { Text(L10n.t("取消")) }
         },
     )
 }
@@ -325,10 +326,10 @@ fun CustomRampSheet(viewModel: MetronomeViewModel, onDismiss: () -> Unit) {
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("自订渐速", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(L10n.t("自订渐速"), fontSize = 15.sp, fontWeight = FontWeight.Bold)
             if (state.rampState.active) {
                 Text(
-                    "进行中：${state.rampState.from} → ${state.rampState.to}",
+                    L10n.t("进行中：%d → %d", state.rampState.from, state.rampState.to),
                     fontSize = 14.sp, fontWeight = FontWeight.Medium,
                 )
                 OutlinedButton(
@@ -337,19 +338,19 @@ fun CustomRampSheet(viewModel: MetronomeViewModel, onDismiss: () -> Unit) {
                         onDismiss()
                     },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("停止渐速") }
+                ) { Text(L10n.t("停止渐速")) }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    RampNumberField("起始 BPM", fromText, Modifier.weight(1f)) { fromText = it }
-                    RampNumberField("目标 BPM", toText, Modifier.weight(1f)) { toText = it }
+                    RampNumberField(L10n.t("起始 BPM"), fromText, Modifier.weight(1f)) { fromText = it }
+                    RampNumberField(L10n.t("目标 BPM"), toText, Modifier.weight(1f)) { toText = it }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    RampNumberField("每步小节", barsText, Modifier.weight(1f)) { barsText = it }
-                    RampNumberField("每步增减", stepText, Modifier.weight(1f)) { stepText = it }
+                    RampNumberField(L10n.t("每步小节"), barsText, Modifier.weight(1f)) { barsText = it }
+                    RampNumberField(L10n.t("每步增减"), stepText, Modifier.weight(1f)) { stepText = it }
                 }
                 if (showError) {
                     Text(
-                        "请检查渐速参数", fontSize = 13.sp,
+                        L10n.t("请检查渐速参数"), fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
@@ -364,7 +365,7 @@ fun CustomRampSheet(viewModel: MetronomeViewModel, onDismiss: () -> Unit) {
                         if (ok) onDismiss() else showError = true
                     },
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("开始渐速") }
+                ) { Text(L10n.t("开始渐速")) }
             }
         }
     }
@@ -418,25 +419,25 @@ fun GroupingSheet(viewModel: MetronomeViewModel, onDismiss: () -> Unit) {
                 }
             }
             ListItem(
-                headlineContent = { Text("当前分组", fontSize = 15.sp) },
+                headlineContent = { Text(L10n.t("当前分组"), fontSize = 15.sp) },
                 trailingContent = {
                     Text(current.joinToString("+"), fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold)
                 },
             )
             Text(
-                "也可直接点按节拍圆点逐拍调整重音等级。",
+                L10n.t("也可直接点按节拍圆点逐拍调整重音等级。"),
                 fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
             )
             if (s.groupingBySignature.containsKey(s.currentSignatureKey)) {
-                CheckRow(title = "清除分组", checked = false, destructive = true) {
+                CheckRow(title = L10n.t("清除分组"), checked = false, destructive = true) {
                     viewModel.clearGrouping()
                     onDismiss()
                 }
             }
             HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
-            Text("自定义分组", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            Text(L10n.t("自定义分组"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
             draft.forEachIndexed { index, size ->
                 Row(
@@ -445,7 +446,7 @@ fun GroupingSheet(viewModel: MetronomeViewModel, onDismiss: () -> Unit) {
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp),
                 ) {
-                    Text("第 ${index + 1} 组", fontSize = 14.sp,
+                    Text(L10n.t("第 %d 组", index + 1), fontSize = 14.sp,
                         modifier = Modifier.padding(start = 8.dp))
                     Spacer(Modifier.weight(1f))
                     IconButton(
@@ -455,7 +456,7 @@ fun GroupingSheet(viewModel: MetronomeViewModel, onDismiss: () -> Unit) {
                             }
                         },
                         enabled = size > 1,
-                    ) { Icon(Icons.Filled.Remove, contentDescription = "减少") }
+                    ) { Icon(Icons.Filled.Remove, contentDescription = L10n.t("减少")) }
                     Text("$size", fontSize = 15.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.width(28.dp),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -466,13 +467,13 @@ fun GroupingSheet(viewModel: MetronomeViewModel, onDismiss: () -> Unit) {
                             }
                         },
                         enabled = draftSum < s.beatsPerBar,
-                    ) { Icon(Icons.Filled.Add, contentDescription = "增加") }
+                    ) { Icon(Icons.Filled.Add, contentDescription = L10n.t("增加")) }
                     IconButton(
                         onClick = {
                             draft = draft.toMutableList().also { it.removeAt(index) }
                         },
                         enabled = draft.size > 1,
-                    ) { Icon(Icons.Filled.Close, contentDescription = "删除该组") }
+                    ) { Icon(Icons.Filled.Close, contentDescription = L10n.t("删除该组")) }
                 }
             }
             Row(
@@ -484,10 +485,10 @@ fun GroupingSheet(viewModel: MetronomeViewModel, onDismiss: () -> Unit) {
                 TextButton(
                     onClick = { draft = draft + 1 },
                     enabled = draftSum < s.beatsPerBar,
-                ) { Text("新增一组") }
+                ) { Text(L10n.t("新增一组")) }
                 Spacer(Modifier.weight(1f))
                 Text(
-                    "合计 $draftSum / ${s.beatsPerBar}",
+                    L10n.t("合计 %d / %d", draftSum, s.beatsPerBar),
                     fontSize = 13.sp,
                     color = if (draftValid) MaterialTheme.colorScheme.onSurfaceVariant
                         else MaterialTheme.colorScheme.error,
@@ -502,7 +503,7 @@ fun GroupingSheet(viewModel: MetronomeViewModel, onDismiss: () -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 6.dp),
-            ) { Text("套用分组") }
+            ) { Text(L10n.t("套用分组")) }
             Spacer(Modifier.height(4.dp))
         }
     }

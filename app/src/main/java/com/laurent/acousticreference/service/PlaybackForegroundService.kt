@@ -107,15 +107,25 @@ class PlaybackForegroundService : Service() {
         val lines = ArrayList<String>()
         if (metronomePlaying) {
             val bpm = graph?.metronomeViewModel?.state?.value?.settings?.bpm
-            lines += if (bpm != null) {
+            var line = if (bpm != null) {
                 "${L10n.t("节拍器")} · $bpm BPM"
             } else {
                 L10n.t("节拍器")
             }
+            // 焦點中斷暫停中：通知如實呈現暫停，不假裝在播
+            // （橋樑快照含暫停欄，狀態變化即刷新本通知）。
+            if (graph?.metronomePlayer?.isPausedByInterruption?.value == true) {
+                line += " · ${L10n.t("音频被其他应用占用，已暂停，恢复后将自动继续")}"
+            }
+            lines += line
         }
         if (dronePlaying && droneState != null) {
-            lines += "Drone · ${L10n.t(droneState.timbre.sourceName)} · " +
+            var line = "Drone · ${L10n.t(droneState.timbre.sourceName)} · " +
                 String.format(Locale.US, "%.1f Hz", droneState.frequencyHz)
+            if (droneState.isPausedByInterruption) {
+                line += " · ${L10n.t("音频被其他应用占用，已暂停，恢复后将自动继续")}"
+            }
+            lines += line
         }
         val contentText = if (lines.isEmpty()) {
             L10n.t("正在播放")

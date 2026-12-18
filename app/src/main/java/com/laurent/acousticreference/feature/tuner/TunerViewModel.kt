@@ -30,7 +30,7 @@ data class TunerUiState(
     val hasNote: Boolean = false,
     val noteText: String = "--",
     val octaveText: String = "",
-    val solfegeText: String = "本調 --",
+    val solfegeText: String = "本调 --",
     val writtenText: String = "--",
     val concertText: String = "--",
     /** 音分顯示文字（格式：正數帶 +、一位小數、" ¢"，iOS centsDisplayText 同）。 */
@@ -46,7 +46,7 @@ data class TunerUiState(
     /** 軌跡樣本（8 s 窗＋邊距；定格時停止累積）。 */
     val traceSamples: List<TraceSample> = emptyList(),
     val traceFrozen: Boolean = false,
-    val stabilityBadgeText: String = "點按定格",
+    val stabilityBadgeText: String = "点按定格",
     /** 無訊號自報（iOS 專屬規範 S-1）：開麥 1.5 s 內無有效幀 → true；見過訊號即清、本會話不再觸發。 */
     val noSignal: Boolean = false,
     /** 演奏態（音名放大、主顯示預算放大；隱藏輔助列屬其他階段的列，本階段只落尺寸語義）。 */
@@ -113,7 +113,7 @@ class TunerViewModel(
                     hasNote = false,
                     noteText = "--",
                     octaveText = "",
-                    solfegeText = "本調 --",
+                    solfegeText = "本调 --",
                     writtenText = "--",
                     concertText = "--",
                     centsText = "-- ¢",
@@ -148,7 +148,7 @@ class TunerViewModel(
                 val frozen = !it.traceFrozen
                 it.copy(
                     traceFrozen = frozen,
-                    stabilityBadgeText = if (frozen) "已定格 · 輕點繼續" else BADGE_TAP_TO_FREEZE,
+                    stabilityBadgeText = if (frozen) "已定格 · 轻点继续" else BADGE_TAP_TO_FREEZE,
                 )
             }
         }
@@ -208,7 +208,7 @@ class TunerViewModel(
             noteText = if (hasSignal) PitchMath.noteNames[mod12(targetMidi!!)] else current.noteText,
             octaveText = if (hasSignal) PitchMath.octave(targetMidi!!).toString() else current.octaveText,
             solfegeText = if (hasSignal) {
-                "本調 " + PitchMath.solfegeNames[mod12(targetMidi!!)]
+                本调 " + PitchMath.solfegeNames[mod12(targetMidi!!)]
             } else {
                 current.solfegeText
             },
@@ -254,6 +254,6 @@ class TunerViewModel(
         /** A4 默認（規格 §1：442）。 */
         const val DEFAULT_A4 = 442.0
         /** 軌跡徽章（未定格）。 */
-        private const val BADGE_TAP_TO_FREEZE = "點按定格"
+        private const val BADGE_TAP_TO_FREEZE = "点按定格"
     }
 }

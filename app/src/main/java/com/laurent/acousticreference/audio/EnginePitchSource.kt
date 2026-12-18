@@ -48,7 +48,7 @@ class EnginePitchSource(
     private val temperament: Temperament = Temperament.Equal,
     private val justTonicPc: Int = 0,
     toleranceCents: Double = 3.0,
-) : PitchSource {
+) : PitchSource, AudioInterruptionListener {
 
     private val smoother = PitchSmoother(a4, damping, temperament, justTonicPc, toleranceCents)
 
@@ -66,6 +66,23 @@ class EnginePitchSource(
 
     private var collectJob: Job? = null
     private var holdsLease: Boolean = false
+
+    init {
+        shared.addInterruptionListener(this)
+    }
+
+    // 暫時中斷不動作：引擎停流、讀數自然斷供，殼層橫幅呈現暫停
+    // 態，焦點恢復引擎重啟後讀數自動續上。永久丟失則自停釋放
+    // 租約——否則 isRunning 假真、租約殘留令後續播放方面對死
+    // 引擎（SharedAudioEngine.acquire 自癒為第二道防線）；調音頁
+    // micActive 由殼層觀察中斷狀態同步清（MainActivity）。
+    override fun onInterruptionPaused() = Unit
+
+    override fun onInterruptionResumed() = Unit
+
+    override fun onInterruptionLost() {
+        if (isRunning) stop()
+    }
 
     // 削波警示狀態機（iOS TunerViewModel 同式同值；Android VM 直接
     // 取 reading.clipWarning，故遲滯落在本源）：peak ≥ −1 dBFS 進入；

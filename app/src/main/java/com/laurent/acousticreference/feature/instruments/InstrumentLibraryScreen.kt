@@ -1,5 +1,7 @@
 package com.laurent.acousticreference.feature.instruments
 
+import com.laurent.acousticreference.data.AppLanguage
+import com.laurent.acousticreference.data.L10n
 import com.laurent.acousticreference.feature.tuner.PitchMath
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -96,7 +98,7 @@ fun InstrumentLibraryScreen(
 
     LaunchedEffect(toast) {
         val message = toast ?: return@LaunchedEffect
-        snackbarHost.showSnackbar(message)
+        snackbarHost.showSnackbar(L10n.t(message))
         viewModel.clearToast()
     }
 
@@ -161,8 +163,8 @@ fun InstrumentLibraryScreen(
     pendingDelete?.let { inst ->
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("删除自订乐器") },
-            text = { Text("确定要删除「${inst.name}」吗？此操作无法撤销。") },
+            title = { Text(L10n.t("删除自订乐器")) },
+            text = { Text(L10n.t("确定要删除「%s」吗？此操作无法撤销。", inst.name)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -170,11 +172,11 @@ fun InstrumentLibraryScreen(
                         pendingDelete = null
                     },
                 ) {
-                    Text("删除", color = MaterialTheme.colorScheme.error)
+                    Text(L10n.t("删除"), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("取消") }
+                TextButton(onClick = { pendingDelete = null }) { Text(L10n.t("取消")) }
             },
         )
     }
@@ -226,7 +228,7 @@ private fun InstrumentGrid(
                 ) {
                     Icon(Icons.Filled.Add, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("新增自订乐器")
+                    Text(L10n.t("新增自订乐器"))
                 }
             }
         }
@@ -256,7 +258,7 @@ private fun CategoryRail(
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Text(
-                    text = entry.name,
+                    text = L10n.t(entry.name),
                     fontSize = 14.sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                     color = if (isSelected) {
@@ -283,7 +285,7 @@ private fun CategoryTabs(
             Tab(
                 selected = index == selectedIndex,
                 onClick = { onSelect(entry.category) },
-                text = { Text(entry.name, fontSize = 14.sp) },
+                text = { Text(L10n.t(entry.name), fontSize = 14.sp) },
             )
         }
     }
@@ -295,12 +297,12 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
         value = query,
         onValueChange = onChange,
         singleLine = true,
-        placeholder = { Text("搜索乐器") },
+        placeholder = { Text(L10n.t("搜索乐器")) },
         leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
         trailingIcon = {
             if (query.isNotEmpty()) {
                 IconButton(onClick = { onChange("") }) {
-                    Icon(Icons.Filled.Close, contentDescription = "清除搜索")
+                    Icon(Icons.Filled.Close, contentDescription = L10n.t("清除搜索"))
                 }
             }
         },
@@ -341,7 +343,17 @@ private fun InstrumentRow(
     ListItem(
         headlineContent = {
             Text(
-                inst.displayName,
+                // 內建樂器名走字典（目錄名經別名命中）；中文保留英文名後綴，
+                // 其餘語言譯名已含義、不重複後綴。自訂樂器為用戶數據、原樣顯示。
+                if (inst.isCustom) {
+                    inst.displayName
+                } else if (L10n.language == AppLanguage.ZH_TW ||
+                    L10n.language == AppLanguage.ZH_CN
+                ) {
+                    "${L10n.t(inst.name)} · ${inst.englishName}"
+                } else {
+                    L10n.t(inst.name)
+                },
                 fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
@@ -357,16 +369,16 @@ private fun InstrumentRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (inst.isCustom) {
                     IconButton(onClick = onEdit) {
-                        Icon(Icons.Filled.Edit, contentDescription = "编辑自订乐器")
+                        Icon(Icons.Filled.Edit, contentDescription = L10n.t("编辑自订乐器"))
                     }
                     IconButton(onClick = onDelete) {
-                        Icon(Icons.Filled.Delete, contentDescription = "删除自订乐器")
+                        Icon(Icons.Filled.Delete, contentDescription = L10n.t("删除自订乐器"))
                     }
                 }
                 IconButton(onClick = onToggleFavorite) {
                     Icon(
                         if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarOutline,
-                        contentDescription = if (isFavorite) "取消收藏" else "加入收藏",
+                        contentDescription = if (isFavorite) L10n.t("取消收藏") else L10n.t("加入收藏"),
                         tint = if (isFavorite) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.graphicsLayer {
@@ -408,7 +420,7 @@ private fun CustomInstrumentForm(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
-            if (form.editingId != null) "编辑自订乐器" else "新增自订乐器",
+            if (form.editingId != null) L10n.t("编辑自订乐器") else L10n.t("新增自订乐器"),
             fontSize = 17.sp, fontWeight = FontWeight.Bold,
         )
         OutlinedTextField(
@@ -417,10 +429,10 @@ private fun CustomInstrumentForm(
                 viewModel.updateForm { it.copy(name = value, nameError = false) }
             },
             singleLine = true,
-            label = { Text("名称") },
+            label = { Text(L10n.t("名称")) },
             isError = form.nameError,
             supportingText = if (form.nameError) {
-                { Text("请输入名称") }
+                { Text(L10n.t("请输入名称")) }
             } else {
                 null
             },
@@ -432,7 +444,7 @@ private fun CustomInstrumentForm(
                 viewModel.updateForm { it.copy(englishName = value) }
             },
             singleLine = true,
-            label = { Text("英文名（选填）") },
+            label = { Text(L10n.t("英文名（选填）")) },
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
@@ -441,13 +453,13 @@ private fun CustomInstrumentForm(
                 viewModel.updateForm { it.copy(keyName = value) }
             },
             singleLine = true,
-            label = { Text("调号（选填，如 1 = E♭）") },
+            label = { Text(L10n.t("调号（选填，如 1 = E♭）")) },
             modifier = Modifier.fillMaxWidth(),
         )
         TranspositionDropdown(form, viewModel)
         CategoryDropdown(form, viewModel)
         MidiStepperRow(
-            label = "最低音",
+            label = L10n.t("最低音"),
             midi = form.lowMidi,
             onStep = { delta ->
                 viewModel.updateForm {
@@ -456,7 +468,7 @@ private fun CustomInstrumentForm(
             },
         )
         MidiStepperRow(
-            label = "最高音",
+            label = L10n.t("最高音"),
             midi = form.highMidi,
             onStep = { delta ->
                 viewModel.updateForm {
@@ -466,7 +478,7 @@ private fun CustomInstrumentForm(
         )
         if (form.rangeError) {
             Text(
-                "最高音必须高于最低音",
+                L10n.t("最高音必须高于最低音"),
                 fontSize = 13.sp, color = MaterialTheme.colorScheme.error,
             )
         }
@@ -479,11 +491,11 @@ private fun CustomInstrumentForm(
             OutlinedButton(
                 onClick = { viewModel.closeForm() },
                 modifier = Modifier.weight(1f),
-            ) { Text("取消") }
+            ) { Text(L10n.t("取消")) }
             Button(
                 onClick = { viewModel.saveForm() },
                 modifier = Modifier.weight(1f),
-            ) { Text("保存") }
+            ) { Text(L10n.t("保存")) }
         }
     }
 }
@@ -496,7 +508,7 @@ private fun TranspositionDropdown(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val currentLabel = form.transpositionOptions
-        .firstOrNull { it.value == form.transposition }?.label ?: ""
+        .firstOrNull { it.value == form.transposition }?.label?.let { L10n.t(it) } ?: ""
     ExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { expanded = it },
@@ -506,7 +518,7 @@ private fun TranspositionDropdown(
             onValueChange = {},
             readOnly = true,
             singleLine = true,
-            label = { Text("移调关系（记谱与实音）") },
+            label = { Text(L10n.t("移调关系（记谱与实音）")) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
             modifier = Modifier
                 .fillMaxWidth()
@@ -518,7 +530,7 @@ private fun TranspositionDropdown(
         ) {
             for (option in form.transpositionOptions) {
                 DropdownMenuItem(
-                    text = { Text(option.label, fontSize = 14.sp) },
+                    text = { Text(L10n.t(option.label), fontSize = 14.sp) },
                     onClick = {
                         viewModel.updateForm { it.copy(transposition = option.value) }
                         expanded = false
@@ -537,7 +549,7 @@ private fun CategoryDropdown(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val entries = InstrumentCatalog.categories
-    val currentName = entries.firstOrNull { it.category == form.category }?.name ?: ""
+    val currentName = entries.firstOrNull { it.category == form.category }?.name?.let { L10n.t(it) } ?: ""
     ExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { expanded = it },
@@ -547,7 +559,7 @@ private fun CategoryDropdown(
             onValueChange = {},
             readOnly = true,
             singleLine = true,
-            label = { Text("归属分类") },
+            label = { Text(L10n.t("归属分类")) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
             modifier = Modifier
                 .fillMaxWidth()
@@ -559,7 +571,7 @@ private fun CategoryDropdown(
         ) {
             for (entry in entries) {
                 DropdownMenuItem(
-                    text = { Text(entry.name, fontSize = 14.sp) },
+                    text = { Text(L10n.t(entry.name), fontSize = 14.sp) },
                     onClick = {
                         viewModel.updateForm { it.copy(category = entry.category) }
                         expanded = false
@@ -583,7 +595,7 @@ private fun MidiStepperRow(
         Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.weight(1f))
         IconButton(onClick = { onStep(-1) }) {
-            Icon(Icons.Filled.Remove, contentDescription = "$label 降低")
+            Icon(Icons.Filled.Remove, contentDescription = L10n.t("%s 降低", label))
         }
         Text(
             PitchMath.noteName(midi),
@@ -592,7 +604,7 @@ private fun MidiStepperRow(
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
         IconButton(onClick = { onStep(1) }) {
-            Icon(Icons.Filled.Add, contentDescription = "$label 升高")
+            Icon(Icons.Filled.Add, contentDescription = L10n.t("%s 升高", label))
         }
     }
 }

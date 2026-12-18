@@ -541,4 +541,46 @@
     <string name="txt_0537">調音時隨音分接近漸強提示，進入容差與鎖定時確認震動</string>
     <string name="txt_0538">未收到讯号 · 检查麦克风</string>
     <string name="txt_0539">第 %d 拍</string>
+    <string name="txt_0540">開始校音</string>
+    <string name="txt_0541">輕點開始校音</string>
+    <string name="txt_0542">點按定格</string>
+    <string name="txt_0543">節拍提示</string>
+    <string name="txt_0544">附點計拍</string>
+    <string name="txt_0545">以附點四分音符為一拍（6/8、9/8、12/8）</string>
+    <string name="txt_0546">內建</string>
+    <string name="txt_0547">我的預設</string>
+    <string name="txt_0548">預設名稱</string>
+    <string name="txt_0549">刪除預設</string>
+    <string name="txt_0550">確定要刪除目前預設嗎？此操作無法復原。</string>
+    <string name="txt_0551">自訂漸速</string>
+    <string name="txt_0552">每步小節</string>
+    <string name="txt_0553">每步增減</string>
+    <string name="txt_0554">也可直接點按節拍圓點逐拍調整重音等級。</string>
+    <string name="txt_0555">清除分組</string>
+    <string name="txt_0556">減少</string>
+    <string name="txt_0557">增加</string>
+    <string name="txt_0558">刪除該組</string>
+    <string name="txt_0559">套用分組</string>
+    <string name="txt_0560">進行中：%d → %d</string>
+    <string name="txt_0561">第 %d 組</string>
+    <string name="txt_0562">合計 %d / %d</string>
+    <string name="txt_0563">新增自訂樂器</string>
+    <string name="txt_0564">搜尋樂器</string>
+    <string name="txt_0565">取消收藏</string>
+    <string name="txt_0566">加入收藏</string>
+    <string name="txt_0567">名稱</string>
+    <string name="txt_0568">請輸入名稱</string>
+    <string name="txt_0569">英文名（選填）</string>
+    <string name="txt_0570">調號（選填，如 1 = E♭）</string>
+    <string name="txt_0571">最低音</string>
+    <string name="txt_0572">最高音</string>
+    <string name="txt_0573">歸屬分類</string>
+    <string name="txt_0574">%s 降低</string>
+    <string name="txt_0575">%s 升高</string>
+    <string name="txt_0576">確定要刪除「%s」嗎？此操作無法復原。</string>
+    <string name="txt_0577">至少保留一個收藏</string>
+    <string name="txt_0578">音高軌跡，點按定格</string>
+    <!-- 2026-12-19 audio-focus interruption fix, hand-added pending dictionary sync -->
+    <string name="txt_0579">音訊被其他應用占用，已暫停，恢復後將自動繼續</string>
+    <string name="txt_0580">音訊焦點已丟失，播放已停止</string>
 </resources>

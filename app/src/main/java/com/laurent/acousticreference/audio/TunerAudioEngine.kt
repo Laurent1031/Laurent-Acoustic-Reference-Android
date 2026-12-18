@@ -53,6 +53,16 @@ class TunerAudioEngine(context: Context) : NativeResultListener, SessionEvents {
     private val bridge = NativeAudioBridge()
     private val sessionManager = AudioSessionManager(context, this)
 
+    /**
+     * 焦點事件出口（SharedAudioEngine 注入，廣播給節拍器／Drone／
+     * 音高源並維護 UI 中斷狀態）。主線程回調。
+     * [onFocusInterruptionEnded] 的參數表示引擎流是否已成功恢復；
+     * false 時本引擎已 stop 收尾，上層按永久丟失處置。
+     */
+    var onFocusInterruptionBegan: (() -> Unit)? = null
+    var onFocusInterruptionEnded: ((resumed: Boolean) -> Unit)? = null
+    var onFocusPermanentLoss: (() -> Unit)? = null
+
     private val _results = MutableStateFlow<PitchResult?>(null)
     val results: StateFlow<PitchResult?> = _results.asStateFlow()
 
@@ -81,12 +91,23 @@ class TunerAudioEngine(context: Context) : NativeResultListener, SessionEvents {
      */
     fun start(params: AudioTuningParams = AudioTuningParams()): Boolean {
         if (_state.value == EngineState.Running || startInFlight) return true
+        // 中斷暫停中重入 start：會話仍在、焦點恢復時自動續跑；
+        // 此刻重啟流等於在來電／他人播放中搶出聲，不得為之。
+        if (_state.value == EngineState.PausedByInterruption) return true
         startInFlight = true
         try {
             tuningParams = params
             if (!sessionManager.acquire(SessionUser.TUNER)) {
                 _state.value = EngineState.Error("audio focus denied")
                 return false
+            }
+            if (sessionManager.isInterrupted) {
+                // 延遲焦點授予待發（來電中等）：入暫停態不開流，
+                // GAIN 到達走 onInterruptionEnded 正式啟動。
+                interruptionPaused = true
+                _state.value = EngineState.PausedByInterruption
+                onFocusInterruptionBegan?.invoke()
+                return true
             }
             bridge.applyAudioProfile(params)
             lastRange?.let { applyRange(it) }
@@ -250,6 +271,8 @@ class TunerAudioEngine(context: Context) : NativeResultListener, SessionEvents {
         interruptionPaused = true
         bridge.stop()
         _state.value = EngineState.PausedByInterruption
+        // 轉交協調層：節拍器停排程、Drone 停推送、UI 出暫停橫幅。
+        onFocusInterruptionBegan?.invoke()
     }
 
     override fun onInterruptionEnded() {
@@ -257,12 +280,17 @@ class TunerAudioEngine(context: Context) : NativeResultListener, SessionEvents {
         interruptionPaused = false
         // 中斷結束即嘗試恢復，不設額外門檻（iOS 同義）；參數重下發
         // 後重啟，失敗落 Error 並走 stop() 統一收尾（iOS D7 裁決）。
+        // applyAudioProfile 一併重下發：延遲授予路徑下 start 當刻
+        // 未曾下發，恢復即首次正式啟動。
+        bridge.applyAudioProfile(tuningParams)
         lastRange?.let { applyRange(it) }
         if (bridge.start()) {
             _state.value = EngineState.Running
+            onFocusInterruptionEnded?.invoke(true)
         } else {
             _state.value = EngineState.Error("resume after interruption failed")
             stop()
+            onFocusInterruptionEnded?.invoke(false)
         }
     }
 
@@ -272,6 +300,8 @@ class TunerAudioEngine(context: Context) : NativeResultListener, SessionEvents {
         ) {
             _state.value = EngineState.Error("audio focus lost")
             stop()
+            // 轉交協調層：各播放方停播＋UI 提示，不留假播放。
+            onFocusPermanentLoss?.invoke()
         }
     }
 

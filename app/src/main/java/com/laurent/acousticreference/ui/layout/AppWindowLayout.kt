@@ -23,6 +23,33 @@ enum class WidthClass { Compact, Medium, Expanded }
 enum class HeightClass { Compact, Medium, Expanded }
 
 /**
+ * 內容可用高的版面分級（2026-12-19 分屏短窗批）：與 [HeightClass]
+ * 的差別在量測對象——HeightClass 量整個視窗（含導航欄／系統
+ * insets，殼層事實），本分級量 Screen 實際拿到的內容高
+ * （BoxWithConstraints.maxHeight，已扣 Scaffold innerPadding）。
+ * 分屏半窗視窗高可達 480dp 以上、扣底欄後內容僅 ~400dp，
+ * 只看視窗級別會誤判為可一屏放下，故各 Screen 一律以內容高
+ * 呼叫 [heightTierOf] 分級，不直接消費 heightClass 做版面決策。
+ *
+ * - [Short] <480dp（M3 compact-height 斷點）：固定列總高已逼近
+ *   或超過可用高——連續縮放（間距／錶盤／軌跡）＋整頁可捲動
+ *   兜底，保證不溢出、不遮擋；品牌行恆在捲動頂部、不被壓。
+ * - [Compact] 480–659dp：既有 compact 級（<660 門檻不變）。
+ * - [Regular] 660–899dp：一般手機豎屏內容高。
+ * - [Tall] ≥900dp：盈餘垂直空間按權重分散到各區之間，
+ *   不集中堆在單一 spacer（下半空白過量的根因）。
+ */
+enum class HeightTier { Short, Compact, Regular, Tall }
+
+/** 以內容可用高（dp）判定 [HeightTier]；斷點見該枚舉註。 */
+fun heightTierOf(availHeightDp: Float): HeightTier = when {
+    availHeightDp < 480f -> HeightTier.Short
+    availHeightDp < 660f -> HeightTier.Compact
+    availHeightDp < 900f -> HeightTier.Regular
+    else -> HeightTier.Tall
+}
+
+/**
  * 一次佈局判定所需的全部視窗事實（殼層計算、四區消費）：
  * - [widthClass]/[heightClass]：M3 尺寸級別；
  * - [isLargeScreen]：最小邊 ≥ 600dp（sw600）——折疊展開／平板

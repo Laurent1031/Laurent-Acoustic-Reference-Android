@@ -53,6 +53,7 @@ class NativeMetronomeClock(
      * 啟動時鐘：取得引擎租約並讀取輸出採樣率。已啟動時冪等回
      * true；引擎 start 失敗回 false。
      */
+    @Synchronized
     fun start(): Boolean {
         if (started) return true
         if (!shared.acquire()) return false
@@ -70,16 +71,25 @@ class NativeMetronomeClock(
     }
 
     /** 停止時鐘：取消未渲染的排程點擊並釋放租約。 */
+    @Synchronized
     fun stop() {
-        if (started) {
-            val head = shared.engine.outputPlayheadFrames()
-            if (head >= 0) shared.engine.cancelOutputClicksAfter(head)
-        }
+        cancelQueuedClicks()
         started = false
         if (holdsLease) {
             holdsLease = false
             shared.release()
         }
+    }
+
+    /**
+     * 取消已排進原生佇列但未渲染的點擊（焦點中斷暫停時呼叫）：
+     * 播放頭在流停止期間凍結，不取消則恢復瞬間舊前瞻點擊會
+     * burst 補播。租約與 started 不動，恢復後調度重新錨定。
+     */
+    fun cancelQueuedClicks() {
+        if (!started) return
+        val head = shared.engine.outputPlayheadFrames()
+        if (head >= 0) shared.engine.cancelOutputClicksAfter(head)
     }
 
     override fun playheadFrames(): Long {

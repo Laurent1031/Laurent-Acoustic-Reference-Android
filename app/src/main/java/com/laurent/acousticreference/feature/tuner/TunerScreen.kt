@@ -3,6 +3,8 @@ package com.laurent.acousticreference.feature.tuner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -41,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.laurent.acousticreference.data.L10n
 import com.laurent.acousticreference.ui.components.GlassBackdropHost
 import com.laurent.acousticreference.ui.components.GlassStrength
 import com.laurent.acousticreference.ui.components.LaurentGlassSurface
@@ -49,6 +52,8 @@ import com.laurent.acousticreference.ui.components.TunerGauge
 import com.laurent.acousticreference.ui.components.TunerStrobe
 import com.laurent.acousticreference.ui.components.defaultGlassTier
 import com.laurent.acousticreference.ui.layout.AppWindowLayout
+import com.laurent.acousticreference.ui.layout.HeightTier
+import com.laurent.acousticreference.ui.layout.heightTierOf
 import com.laurent.acousticreference.ui.theme.LocalTunerPalette
 import com.laurent.acousticreference.ui.theme.TunerBackground
 import com.laurent.acousticreference.ui.theme.TunerPalette
@@ -62,9 +67,10 @@ import kotlinx.coroutines.flow.map
  * 頁本階段範圍（版面預算註記見產出說明）。
  *
  * 版面（§3.3 鐵律）：小屏單欄直向堆疊；提示槽與徽章恆高、狀態
- * 切換不重排；主顯示高度由「可用高 − 固定列」的分級預算給
- * （對照 iOS 返修批 7：compact 分級收縮、主顯示取餘量、下限
- * 48dp 保證不溢出）；品牌不被壓蓋（品牌行恆在最上、恆高）。
+ * 切換不重排；垂直預算以內容可用高分級＋連續縮放、盈餘三段
+ * 權重分散、Short 級整頁捲動兜底（2026-12-19 批，參數與根因
+ * 見 PortraitTunerLayout 註）；品牌不被壓蓋（品牌行恆在最上、
+ * 恆高、窄寬堆疊不省略）。
  *
  * 大屏（2026-12-11 折疊屏／大屏批）：[windowLayout].isLargeScreen
  * （最小邊 ≥600dp）走雙欄——左主顯示＋音名、右數據卡＋麥克風鈕，
@@ -95,8 +101,14 @@ fun TunerScreen(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight
         val availHeight = maxHeight // capture: inner BoxScope lambda cannot see BoxWithConstraintsScope (CI run #4)
+        val availWidth = maxWidth
         if (landscape && !windowLayout.isLargeScreen) {
-            ImmersiveTunerLayout(viewModel = viewModel, palette = palette)
+            ImmersiveTunerLayout(
+                viewModel = viewModel,
+                palette = palette,
+                availWidthDp = availWidth.value,
+                availHeightDp = availHeight.value,
+            )
         } else {
             GlassBackdropHost(
                 tier = glassTier,
@@ -120,7 +132,6 @@ fun TunerScreen(
                     else -> PortraitTunerLayout(
                         viewModel = viewModel,
                         palette = palette,
-                        compact = availHeight < 660.dp,
                         availHeightDp = availHeight.value,
                         onMicToggle = onMicToggle,
                     )
@@ -185,39 +196,79 @@ private fun <T> rememberSlice(
 
 // MARK: - 小屏豎屏（既有路徑）
 
+/**
+ * 小屏豎屏垂直預算（2026-12-19 分屏短窗＋下半空白批）：
+ * 以內容可用高分級（[heightTierOf]），各區尺寸隨可用高連續
+ * 縮放（無級別邊界跳變），盈餘空間以三段權重 spacer 分散到
+ * 品牌↔錶盤、錶盤↔音名、數據卡↔麥克風鈕之間。
+ *
+ * 舊版根因：主顯示高度被寬度自然高（寬×190/320）與 0.34H 上限
+ * 雙重鉗制、其餘列全定高，全部盈餘由數據卡下單一
+ * Spacer(weight=1) 吸收——內容高 720dp 時盈餘約 150dp、
+ * 820dp 時約 240dp，全堆在下半部成空白帶；短窗（分屏內容高
+ * 320–400dp）固定列總高約 412–436dp 超出可用高，非捲動
+ * Column 直接把麥克風鈕擠出畫面底。
+ *
+ * 新預算（H＝內容可用高 dp）：
+ * - 列距 (4+(H-360)/75) 鉗 4–12；軌跡高 H×0.095 鉗 36–104
+ *   （雙欄軌跡 96dp 為先例，Tall 級軌跡長高吸收盈餘）；
+ * - 音名 clamp(28, H×0.07, (H×0.08) 鉗 34–64)，演奏態 ×1.12
+ *   （Short 級不放大，保一屏優先）；
+ * - 主顯示上限比例 (0.18+H×0.00022) 鉗 0.26–0.38（演奏態
+ *   +0.10、上限 0.48），仍與寬度自然高取小、下限 48dp；
+ * - Short 級（H<480）整頁可捲動兜底：權重 spacer 換定高
+ *   小間隔（捲動 Column 主軸無限高、weight 不可用），縮放後
+ *   多數短窗已一屏放下，捲動只保證極端短窗（≲430dp）與
+ *   窄寬品牌行堆疊時麥克風鈕仍可達、品牌不被壓蓋。
+ */
 @Composable
 private fun PortraitTunerLayout(
     viewModel: TunerViewModel,
     palette: TunerPalette,
-    compact: Boolean,
     availHeightDp: Float,
     onMicToggle: (() -> Unit)? = null,
 ) {
     val performanceMode by rememberSlice(viewModel) { it.performanceMode }
-    val rowSpacing = if (compact) 5.dp else 6.dp
-    val traceHeight = if (compact) 44.dp else 56.dp
-    // 音名尺寸：iOS clamp(36, availH×0.064, 上限 56／compact 40)，演奏態 ×1.12。
-    val noteSize = minOf(
-        if (compact) 40f else 56f,
-        maxOf(36f, availHeightDp * 0.064f),
-    ) * if (performanceMode) 1.12f else 1f
-    val octaveSize = minOf(26f, maxOf(16f, availHeightDp * 0.028f))
+    val tier = heightTierOf(availHeightDp)
+    val short = tier == HeightTier.Short
+    val compact = tier == HeightTier.Short || tier == HeightTier.Compact
+    val rowSpacing = (4f + (availHeightDp - 360f) / 75f).coerceIn(4f, 12f).dp
+    val traceHeight = (availHeightDp * 0.095f).coerceIn(36f, 104f).dp
+    val noteCap = (availHeightDp * 0.08f).coerceIn(34f, 64f)
+    val noteSize = minOf(noteCap, maxOf(28f, availHeightDp * 0.07f)) *
+        if (performanceMode && !short) 1.12f else 1f
+    val octaveSize = minOf(26f, maxOf(14f, availHeightDp * 0.028f))
+    val displayCapFraction = (
+        (0.18f + availHeightDp * 0.00022f).coerceIn(0.26f, 0.38f) +
+            if (performanceMode && !short) 0.10f else 0f
+        ).coerceAtMost(0.48f)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .then(
+                if (short) Modifier.verticalScroll(rememberScrollState())
+                else Modifier
+            )
             .padding(horizontal = 16.dp)
             .padding(top = 6.dp, bottom = if (compact) 8.dp else 10.dp),
         verticalArrangement = Arrangement.spacedBy(rowSpacing),
     ) {
         BrandRow(viewModel = viewModel, palette = palette)
 
+        // 盈餘分散 1/3：品牌↔錶盤（短窗定高 2dp，捲動兜底）。
+        if (short) Spacer(Modifier.height(2.dp)) else Spacer(Modifier.weight(1.0f))
+
         DisplayArea(
             viewModel = viewModel,
             palette = palette,
             availHeightDp = availHeightDp,
             performanceMode = performanceMode,
+            capFractionOverride = displayCapFraction,
         )
+
+        // 盈餘分散 2/3：錶盤↔音名。
+        if (short) Spacer(Modifier.height(2.dp)) else Spacer(Modifier.weight(0.7f))
 
         NoteRow(viewModel = viewModel, palette = palette, noteSize = noteSize, octaveSize = octaveSize)
 
@@ -225,9 +276,18 @@ private fun PortraitTunerLayout(
 
         DataCard(viewModel = viewModel, palette = palette, traceHeight = traceHeight, compact = compact)
 
-        Spacer(Modifier.weight(1f))
+        // 盈餘分散 3/3：數據卡↔麥克風鈕（權重最大但不再獨吞）。
+        if (short) Spacer(Modifier.height(4.dp)) else Spacer(Modifier.weight(1.3f))
 
-        MicButtonRow(viewModel = viewModel, onMicToggle = onMicToggle)
+        MicButtonRow(
+            viewModel = viewModel,
+            onMicToggle = onMicToggle,
+            minHeight = when (tier) {
+                HeightTier.Short, HeightTier.Compact -> 48.dp
+                HeightTier.Regular -> 52.dp
+                HeightTier.Tall -> 56.dp
+            },
+        )
     }
 }
 
@@ -304,12 +364,18 @@ private fun TabletopTunerLayout(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             BrandRow(viewModel = viewModel, palette = palette)
+            // 上半預算：半高扣品牌行（48）＋音名行（~67）＋列距
+            // （16）＋餘裕，餘量給主顯示。舊版固定 0.62×半高在
+            // 半高 ~288dp（內容高 ~576）時總高超半高約 22dp，
+            // 音名行被壓進下半區；比例改由半高推導、上限仍 0.62。
+            val halfHeightDp = availHeightDp / 2f
             DisplayArea(
                 viewModel = viewModel,
                 palette = palette,
-                availHeightDp = availHeightDp / 2f,
+                availHeightDp = halfHeightDp,
                 performanceMode = performanceMode,
-                capFractionOverride = 0.62f,
+                capFractionOverride = ((halfHeightDp - 148f) / halfHeightDp)
+                    .coerceIn(0.30f, 0.62f),
             )
             NoteRow(viewModel = viewModel, palette = palette, noteSize = 56f, octaveSize = 26f)
         }
@@ -327,30 +393,60 @@ private fun TabletopTunerLayout(
 
 // MARK: - 共用區
 
-/** 品牌行：LAURENT 品牌（恆高、不被壓）＋顯示模式分段。 */
+/**
+ * 品牌行：LAURENT 品牌（恆高、不被壓）＋顯示模式分段。
+ * 窄寬（<320dp，自由視窗／窄分屏）改上下堆疊：品牌兩行
+ * maxLines=1＋softWrap=false 永不省略或擠壓，分段落到下一行
+ * 靠右；常規寬度維持單行左右佈局不變。
+ */
 @Composable
 private fun BrandRow(viewModel: TunerViewModel, palette: TunerPalette) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column {
-            Text(
-                text = "LAURENT",
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 2.sp,
-                ),
-                color = palette.textPrimary,
-            )
-            Text(
-                text = "ACOUSTIC REFERENCE",
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.5.sp),
-                color = palette.textMuted,
-            )
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        if (maxWidth < 320.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                BrandText(palette = palette)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    DisplayModeToggle(viewModel = viewModel)
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BrandText(palette = palette)
+                Spacer(Modifier.weight(1f))
+                DisplayModeToggle(viewModel = viewModel)
+            }
         }
-        Spacer(Modifier.weight(1f))
-        DisplayModeToggle(viewModel = viewModel)
+    }
+}
+
+@Composable
+private fun BrandText(palette: TunerPalette) {
+    Column {
+        Text(
+            text = "LAURENT",
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 2.sp,
+            ),
+            color = palette.textPrimary,
+            maxLines = 1,
+            softWrap = false,
+        )
+        Text(
+            text = "ACOUSTIC REFERENCE",
+            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.5.sp),
+            color = palette.textMuted,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 
@@ -359,6 +455,7 @@ private fun BrandRow(viewModel: TunerViewModel, palette: TunerPalette) {
 private fun MicButtonRow(
     viewModel: TunerViewModel,
     onMicToggle: (() -> Unit)? = null,
+    minHeight: androidx.compose.ui.unit.Dp = 48.dp,
 ) {
     val micActive by rememberSlice(viewModel) { it.micActive }
     Row(
@@ -368,10 +465,10 @@ private fun MicButtonRow(
         Button(
             onClick = onMicToggle ?: { viewModel.setMicActive(!micActive) },
             modifier = Modifier
-                .heightIn(min = 48.dp)
+                .heightIn(min = minHeight)
                 .widthIn(min = 160.dp),
         ) {
-            Text(if (micActive) "停止" else "開始校音")
+            Text(if (micActive) L10n.t("停止") else L10n.t("开始校音"))
         }
     }
 }
@@ -446,7 +543,7 @@ private fun DisplayArea(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "削波",
+                        text = L10n.t("削波"),
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
                         // Pit 削波籤底色亮，黑字才有對比；其餘主題白字。
@@ -473,7 +570,7 @@ private fun DisplayModeToggle(viewModel: TunerViewModel) {
                 modifier = Modifier.heightIn(min = 48.dp),
                 label = {
                     Text(
-                        text = if (mode == TunerDisplayMode.Needle) "指針" else "頻閃",
+                        text = if (mode == TunerDisplayMode.Needle) L10n.t("指针") else L10n.t("频闪"),
                         fontSize = 12.sp,
                     )
                 },
@@ -481,6 +578,14 @@ private fun DisplayModeToggle(viewModel: TunerViewModel) {
         }
     }
 }
+
+/** 唱名籤本地化：VM 產 zh-CN 源串（「本调 --」整串鍵／「本调 」前綴鍵＋唱名）。 */
+private fun localizedSolfege(source: String): String =
+    if (source == "本调 --") {
+        L10n.t(source)
+    } else {
+        L10n.t("本调 ") + source.removePrefix("本调 ")
+    }
 
 /** 音名行：大字音名＋八度（基線對齊）＋唱名籤（玻璃膠囊）。 */
 @Composable
@@ -546,7 +651,7 @@ private fun NoteRow(
                 strength = GlassStrength.Default,
             ) {
                 Text(
-                    text = slice.solfegeText,
+                    text = localizedSolfege(slice.solfegeText),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = chipColor,
@@ -582,7 +687,7 @@ private fun StatusHint(viewModel: TunerViewModel, palette: TunerPalette) {
                 )
                 Spacer(Modifier.width(7.dp))
                 Text(
-                    text = "未收到訊號 · 檢查麥克風",
+                    text = L10n.t("未收到讯号 · 检查麦克风"),
                     fontSize = 12.5.sp,
                     color = palette.clipWarning,
                 )
@@ -595,7 +700,7 @@ private fun StatusHint(viewModel: TunerViewModel, palette: TunerPalette) {
                 )
                 Spacer(Modifier.width(7.dp))
                 Text(
-                    text = "輕點開始校音",
+                    text = L10n.t("轻点开始校音"),
                     fontSize = 12.5.sp,
                     color = palette.textSecondary,
                 )
@@ -645,26 +750,26 @@ private fun MetricsRow(viewModel: TunerViewModel, palette: TunerPalette) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         MetricBox(
-            label = "記譜",
+            label = L10n.t("记谱"),
             value = slice.writtenText,
             palette = palette,
             modifier = Modifier.weight(1f),
         )
         MetricBox(
-            label = "實音",
+            label = L10n.t("实音"),
             value = slice.concertText,
             palette = palette,
             modifier = Modifier.weight(1f),
         )
         MetricBox(
-            label = "音分",
+            label = L10n.t("音分"),
             value = slice.centsText,
             palette = palette,
             valueColor = if (slice.isInTune) palette.okText else palette.textPrimary,
             modifier = Modifier.weight(1f),
         )
         MetricBox(
-            label = "頻率",
+            label = L10n.t("频率"),
             value = if (slice.noSignal) "—" else slice.frequencyText,
             palette = palette,
             modifier = Modifier.weight(1f),
@@ -691,7 +796,7 @@ private fun TraceArea(
         tolerance = viewModel.tolerance,
         frozen = slice.frozen,
         micActive = slice.micActive,
-        badgeText = slice.badgeText,
+        badgeText = L10n.t(slice.badgeText),
         onTap = { viewModel.toggleTraceFreeze() },
         modifier = Modifier
             .fillMaxWidth()
@@ -754,6 +859,8 @@ private fun MetricBox(
 private fun ImmersiveTunerLayout(
     viewModel: TunerViewModel,
     palette: TunerPalette,
+    availWidthDp: Float,
+    availHeightDp: Float,
 ) {
     val immersivePalette = if (palette.isDark) palette else TunerPalette.Dark
     CompositionLocalProvider(LocalTunerPalette provides immersivePalette) {
@@ -770,7 +877,12 @@ private fun ImmersiveTunerLayout(
                 outline = immersivePalette.textMuted,
             ),
         ) {
-            ImmersiveContent(viewModel = viewModel, palette = immersivePalette)
+            ImmersiveContent(
+                viewModel = viewModel,
+                palette = immersivePalette,
+                availWidthDp = availWidthDp,
+                availHeightDp = availHeightDp,
+            )
         }
     }
 }
@@ -779,7 +891,19 @@ private fun ImmersiveTunerLayout(
 private fun ImmersiveContent(
     viewModel: TunerViewModel,
     palette: TunerPalette,
+    availWidthDp: Float,
+    availHeightDp: Float,
 ) {
+    // 短高橫屏（分屏橫放內容高可低至 ~200dp）：右欄讀數隨可用
+    // 高／寬連續縮放。舊版定值（音名 64sp＋列距 8＋padding 24）
+    // 右欄總高約 244dp，內容高 <244dp 時上下溢出遮擋。
+    val noteSize = minOf(availHeightDp * 0.23f, availWidthDp * 0.16f)
+        .coerceIn(32f, 64f)
+    val centsSize = (noteSize * 0.34f).coerceIn(14f, 22f)
+    val freqSize = (noteSize * 0.25f).coerceIn(12f, 16f)
+    val edgePadding = (availHeightDp * 0.07f).coerceIn(10f, 24f).dp
+    val columnSpacing = if (availHeightDp < 300f) 5.dp else 8.dp
+    val readoutWidth = (availWidthDp * 0.36f).coerceIn(150f, 200f).dp
     val slice by rememberSlice(viewModel) {
         DisplaySlice(
             frame = it.frame,
@@ -819,7 +943,7 @@ private fun ImmersiveContent(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
+                .padding(edgePadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -849,31 +973,31 @@ private fun ImmersiveContent(
                     )
                 }
             }
-            Spacer(Modifier.width(24.dp))
+            Spacer(Modifier.width(edgePadding))
             Column(
-                modifier = Modifier.width(200.dp),
+                modifier = Modifier.width(readoutWidth),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(columnSpacing),
             ) {
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         text = note.noteText,
-                        fontSize = 64.sp,
+                        fontSize = noteSize.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (note.isInTune) palette.okText else palette.needle,
                     )
                     Text(
                         text = note.octaveText,
-                        fontSize = 28.sp,
+                        fontSize = (noteSize * 0.44f).sp,
                         fontWeight = FontWeight.Bold,
                         color = palette.textSecondary,
-                        modifier = Modifier.padding(start = 2.dp, bottom = 6.dp),
+                        modifier = Modifier.padding(start = 2.dp, bottom = (noteSize * 0.09f).dp),
                     )
                 }
                 Text(
                     text = metrics.centsText,
                     style = TextStyle(
-                        fontSize = 22.sp,
+                        fontSize = centsSize.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFeatureSettings = "tnum",
                     ),
@@ -882,7 +1006,7 @@ private fun ImmersiveContent(
                 Text(
                     text = if (metrics.noSignal) "—" else metrics.frequencyText,
                     style = TextStyle(
-                        fontSize = 16.sp,
+                        fontSize = freqSize.sp,
                         fontFeatureSettings = "tnum",
                     ),
                     color = palette.textSecondary,

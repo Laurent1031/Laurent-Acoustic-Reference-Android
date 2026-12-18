@@ -78,6 +78,9 @@ class AudioSessionManager(
         when (change) {
             AudioManager.AUDIOFOCUS_LOSS -> {
                 interrupted = false
+                // 焦點已永久喪失：focusHeld 必須同步清零，否則上層
+                // 誤判仍持有焦點（假播放的來源之一）。
+                focusHeld = false
                 events.onPermanentFocusLoss()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
@@ -89,6 +92,7 @@ class AudioSessionManager(
                 }
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
+                focusHeld = true
                 if (interrupted) {
                     interrupted = false
                     events.onInterruptionEnded()
@@ -153,6 +157,12 @@ class AudioSessionManager(
 
     fun isActive(user: SessionUser): Boolean = user in activeUsers
 
+    /** 目前是否處於暫時中斷（焦點被搶／延遲授予待發）。上層啟動時據此入暫停態而非假播放。 */
+    val isInterrupted: Boolean get() = interrupted
+
+    /** 目前是否實際持有焦點（永久丟失／放棄後為 false）。 */
+    val isFocusHeld: Boolean get() = focusHeld
+
     private fun requestFocus(): Boolean {
         val attributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_MEDIA)
@@ -162,11 +172,31 @@ class AudioSessionManager(
             .setAudioAttributes(attributes)
             .setOnAudioFocusChangeListener(focusChangeListener, mainHandler)
             .setWillPauseWhenDucked(false)
+            // 接受延遲授予：來電等場景下申請回 DELAYED，焦點空出
+            // 時經 AUDIOFOCUS_GAIN 送達；不設此旗標則直接 FAILED。
+            .setAcceptsDelayedFocusGain(true)
             .build()
         focusRequest = request
-        val result = audioManager.requestAudioFocus(request)
-        focusHeld = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        return focusHeld
+        return when (audioManager.requestAudioFocus(request)) {
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> {
+                focusHeld = true
+                true
+            }
+            AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
+                // 焦點待發：登記為中斷暫停態，acquire 視為成功，
+                // 上層以 isInterrupted 入暫停、GAIN 到達自動恢復。
+                // 舊實作把 DELAYED 當拒絕且不放棄請求，之後 GAIN
+                // 到達無人接收、focusHeld 與系統實際持有脫節。
+                focusHeld = false
+                interrupted = true
+                true
+            }
+            else -> {
+                focusHeld = false
+                focusRequest = null
+                false
+            }
+        }
     }
 
     private fun abandonFocus() {

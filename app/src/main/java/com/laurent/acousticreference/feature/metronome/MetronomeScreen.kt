@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -70,7 +72,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.laurent.acousticreference.data.L10n
 import com.laurent.acousticreference.ui.layout.AppWindowLayout
+import com.laurent.acousticreference.ui.layout.HeightTier
+import com.laurent.acousticreference.ui.layout.heightTierOf
 import com.laurent.acousticreference.ui.theme.LocalTunerPalette
 import kotlinx.coroutines.delay
 import kotlin.math.abs
@@ -81,7 +86,11 @@ import kotlin.math.abs
  * 步進鈕、速度預置橫滑列、bento 選項格、START 大鈕。
  *
  * 版面鐵律（§3.3）：整頁固定一屏、不捲動；各列定高，舞台列以
- * 權重吸收剩餘高度；短屏（<660dp）走緊湊級。組件全 Material 3
+ * 權重吸收剩餘高度；短屏（<660dp）走緊湊級。例外（2026-12-19
+ * 分屏短窗批）：內容高低於捲動門檻（見下）時整頁可捲動兜底——
+ * 固定列總高約 487dp（重音分組列出現時約 543dp），分屏內容高
+ * 320–500dp 下舞台權重歸零、START 被擠出畫面底，捲動是唯一
+ * 不遮擋不重疊的解；門檻以上維持一屏鐵律不變。組件全 Material 3
  * 原生（Switch／FilterChip／Button／ModalBottomSheet），不仿 iOS 形。
  *
  * 動畫量經 [MetronomeViewModel.displayTick] 以 withFrameNanos 驅動；
@@ -116,8 +125,25 @@ fun MetronomeScreen(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val compact = maxHeight < 660.dp && !windowLayout.isLargeScreen
+        val availHeightDp = maxHeight.value
+        val tier = heightTierOf(availHeightDp)
+        val compact = (tier == HeightTier.Short || tier == HeightTier.Compact) &&
+            !windowLayout.isLargeScreen
         val contentWidth = maxWidth - 32.dp
+        // 單欄連續縮放（H＝內容可用高）：列距／圓點列高／START 高／
+        // bento 列距隨 H 線性增減並鉗制，取代舊 compact 二級跳變
+        // （舊版 H 跨 660dp 時圓點列 58→74、列距 5→9，舞台反縮
+        // 約 40dp）。大屏雙欄不走此路徑、維持原定值（見下呼叫處）。
+        val rowSpacingDp = (4f + (availHeightDp - 480f) / 45f).coerceIn(4f, 9f)
+        val dotsHeightDp = (48f + (availHeightDp - 480f) * 0.09f).coerceIn(48f, 74f)
+        val startHeightDp = (48f + (availHeightDp - 480f) * 0.02f).coerceIn(48f, 56f)
+        val bentoGapDp = (6f + (availHeightDp - 480f) * 0.01f).coerceIn(6f, 8f)
+        // 捲動門檻：固定列（縮放後）＋可用舞台（≥~100dp 錶盤）所需
+        // 高度；重音分組列多佔約 56dp，門檻同步上移 80dp。門檻不隨
+        // 編輯器開關變（避免開編輯器時版面模式跳變）。
+        val scrollable = availHeightDp <
+            600f + if (state.settings.groupingAvailable) 80f else 0f
+        val scrollStageHeightDp = (availHeightDp * 0.36f).coerceIn(150f, 190f)
         if (windowLayout.useDualPane || windowLayout.isTabletop) {
             // 大屏雙欄（折疊展開／平板）：左舞台（提示／預備拍／圓點／
             // 錶盤推子）、右控制（步進／編輯／預置／bento／START）；
@@ -149,7 +175,8 @@ fun MetronomeScreen(
                         BeatDotsRow(
                             viewModel, state,
                             contentWidthDp = maxWidth.value,
-                            compact = false,
+                            rowHeightDp = 74f,
+                            cellHeightDp = 46f,
                         )
                     }
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -172,17 +199,22 @@ fun MetronomeScreen(
                     BentoGrid(
                         state = state,
                         compact = false,
+                        gapDp = 8f,
                         onPanel = { openPanel = it },
                         onGrouping = { showGrouping = true },
                         onResetAccents = { viewModel.resetAccents() },
                     )
-                    StartButton(viewModel, state, compact = false)
+                    StartButton(viewModel, state, heightDp = 52f)
                     Spacer(Modifier.weight(1f))
                 }
             }
         } else Column(
             modifier = Modifier
                 .fillMaxSize()
+                .then(
+                    if (scrollable) Modifier.verticalScroll(rememberScrollState())
+                    else Modifier
+                )
                 .padding(horizontal = 16.dp)
                 .padding(top = 2.dp, bottom = 8.dp)
                 // 外接鍵盤（§2 #24 弱化項，基本支援）：↑↓ ±1、PgUp/PgDn ±10。
@@ -196,7 +228,7 @@ fun MetronomeScreen(
                         else -> false
                     }
                 },
-            verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 9.dp),
+            verticalArrangement = Arrangement.spacedBy(rowSpacingDp.dp),
         ) {
             HintRow(viewModel, state, compact)
             ControlRow(viewModel, state, compact)
@@ -204,9 +236,22 @@ fun MetronomeScreen(
                 BpmEditorRow(viewModel, onClose = { showEditor = false })
             }
             if (!(compact && showEditor)) {
-                BeatDotsRow(viewModel, state, contentWidthDp = contentWidth.value, compact)
+                BeatDotsRow(
+                    viewModel, state,
+                    contentWidthDp = contentWidth.value,
+                    rowHeightDp = dotsHeightDp,
+                    cellHeightDp = dotsHeightDp - 14f,
+                )
             }
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            // 舞台：常規權重吸收剩餘高；捲動模式主軸無限高、weight
+            // 不可用，改定高（錶盤在 StageRow 內依舞台高縮放）。
+            Box(
+                modifier = if (scrollable) {
+                    Modifier.fillMaxWidth().height(scrollStageHeightDp.dp)
+                } else {
+                    Modifier.weight(1f).fillMaxWidth()
+                }
+            ) {
                 StageRow(viewModel, compact, onTapNumber = { showEditor = true })
             }
             SteppersRow(viewModel)
@@ -219,11 +264,12 @@ fun MetronomeScreen(
             BentoGrid(
                 state = state,
                 compact = compact,
+                gapDp = bentoGapDp,
                 onPanel = { openPanel = it },
                 onGrouping = { showGrouping = true },
                 onResetAccents = { viewModel.resetAccents() },
             )
-            StartButton(viewModel, state, compact)
+            StartButton(viewModel, state, heightDp = startHeightDp)
         }
 
         // Toast（純顯示，不攔截點按）。
@@ -236,7 +282,7 @@ fun MetronomeScreen(
                     .padding(bottom = 74.dp),
             ) {
                 Text(
-                    toast,
+                    L10n.t(toast),
                     fontSize = 13.sp, fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.inverseOnSurface,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -292,7 +338,7 @@ private fun HintRow(viewModel: MetronomeViewModel, state: MetronomeUiState, comp
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clickable { viewModel.hintTapped() }
-            .semantics { contentDescription = "节拍提示" },
+            .semantics { contentDescription = L10n.t("节拍提示") },
     ) {
         Text(
             text = viewModel.hintText(),
@@ -322,14 +368,14 @@ private fun ControlRow(viewModel: MetronomeViewModel, state: MetronomeUiState, c
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(horizontal = 12.dp),
             ) {
-                Text("预备拍", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(L10n.t("预备拍"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.width(8.dp))
                 Switch(
                     checked = state.settings.countIn,
                     onCheckedChange = { wanted ->
                         if (wanted != state.settings.countIn) viewModel.toggleCountIn()
                     },
-                    modifier = Modifier.semantics { contentDescription = "预备拍" },
+                    modifier = Modifier.semantics { contentDescription = L10n.t("预备拍") },
                 )
             }
         }
@@ -342,7 +388,7 @@ private fun ControlRow(viewModel: MetronomeViewModel, state: MetronomeUiState, c
                 .clickable { viewModel.tapTempo(System.nanoTime() / 1_000_000.0) },
         ) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
-                Text("TAP 测速", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(L10n.t("TAP 测速"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -355,14 +401,15 @@ private fun BeatDotsRow(
     viewModel: MetronomeViewModel,
     state: MetronomeUiState,
     contentWidthDp: Float,
-    compact: Boolean,
+    rowHeightDp: Float,
+    cellHeightDp: Float,
 ) {
     val count = maxOf(1, state.settings.beatsPerBar)
     val slot = contentWidthDp / count
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(if (compact) 58.dp else 74.dp),
+            .height(rowHeightDp.dp),
     ) {
         for (pillar in 0 until count) {
             val lvl = state.settings.beatAccents.getOrElse(pillar) { 1 }
@@ -372,7 +419,7 @@ private fun BeatDotsRow(
                 lvl = lvl,
                 isCurrent = state.currentPillar == pillar,
                 slotDp = slot,
-                compact = compact,
+                cellHeightDp = cellHeightDp,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -386,7 +433,7 @@ private fun BeatDotCell(
     lvl: Int,
     isCurrent: Boolean,
     slotDp: Float,
-    compact: Boolean,
+    cellHeightDp: Float,
     modifier: Modifier = Modifier,
 ) {
     val pulse by viewModel.pulseRender.collectAsStateWithLifecycle()
@@ -394,7 +441,9 @@ private fun BeatDotCell(
     val palette = LocalTunerPalette.current
     val accent = palette.accent
     val base = when (lvl) { 3 -> 44f; 2 -> 40f; 1 -> 35f; else -> 31f }
-    val diameter = minOf(base, maxOf(24f, slotDp - 10f))
+    // 直徑同時受圓點格高鉗制：短窗格高縮至 ~34dp 時圓點跟著縮，
+    // 不溢出格外壓到等級標籤（舊版直徑下限 24、上限 44 與格高無關）。
+    val diameter = minOf(base, maxOf(24f, slotDp - 10f), cellHeightDp)
     val p = if (isCurrent) pulse.value else 0.0
     val sb = when (lvl) { 3 -> 0.14; 2 -> 0.10; else -> 0.07 }
     val glowColor = if (pulse.isCountIn && isCurrent) {
@@ -408,12 +457,13 @@ private fun BeatDotCell(
             .clickable { viewModel.cycleAccent(pillar) }
             .semantics {
                 contentDescription =
-                    "${pillar + 1}，${MetronomeSettings.levelLabels[lvl.coerceIn(0, 3)]}"
+                    "${L10n.t("第 %d 拍", pillar + 1)} · " +
+                        L10n.t(MetronomeSettings.levelLabels[lvl.coerceIn(0, 3)])
             },
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.height(if (compact) 40.dp else 46.dp),
+            modifier = Modifier.height(cellHeightDp.dp),
         ) {
             // 光暈：accent 色徑向漸層至全透明、隨脈衝放大（母本 ::before）。
             // 不用定尺寸 68dp：外層 Box 定高 40/46dp 會把 Canvas 高度鉗到
@@ -502,7 +552,7 @@ private fun BeatDotCell(
             }
         }
         Text(
-            MetronomeSettings.levelLabels[lvl.coerceIn(0, 3)],
+            L10n.t(MetronomeSettings.levelLabels[lvl.coerceIn(0, 3)]),
             fontSize = 9.sp, fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -924,7 +974,7 @@ private fun BpmEditorRow(viewModel: MetronomeViewModel, onClose: () -> Unit) {
         Text("BPM", fontSize = 12.sp, fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.weight(1f))
-        androidx.compose.material3.TextButton(onClick = onClose) { Text("取消") }
+        androidx.compose.material3.TextButton(onClick = onClose) { Text(L10n.t("取消")) }
         androidx.compose.material3.TextButton(
             onClick = {
                 // 母本 commit 防呆：編輯期間 BPM 被其他控件改過且
@@ -941,7 +991,7 @@ private fun BpmEditorRow(viewModel: MetronomeViewModel, onClose: () -> Unit) {
                 onClose()
             },
         ) {
-            Text("确定", fontWeight = FontWeight.SemiBold,
+            Text(L10n.t("确定"), fontWeight = FontWeight.SemiBold,
                 color = LocalTunerPalette.current.accent)
         }
     }
@@ -956,7 +1006,7 @@ private fun TempoPresetRow(viewModel: MetronomeViewModel, state: MetronomeUiStat
             FilterChip(
                 selected = state.settings.bpm == bpm,
                 onClick = { viewModel.setBpm(bpm) },
-                label = { Text("$name $bpm", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) },
+                label = { Text(L10n.t("$name $bpm"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold) },
             )
         }
     }
@@ -968,16 +1018,17 @@ private fun TempoPresetRow(viewModel: MetronomeViewModel, state: MetronomeUiStat
 private fun BentoGrid(
     state: MetronomeUiState,
     compact: Boolean,
+    gapDp: Float,
     onPanel: (MetroPanel) -> Unit,
     onGrouping: () -> Unit,
     onResetAccents: () -> Unit,
 ) {
     val s = state.settings
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(gapDp.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(modifier = Modifier.weight(1f)) {
                 TileButton(
-                    title = "拍号",
+                    title = L10n.t("拍号"),
                     value = "${s.beatsPerBar}/${s.beatUnit}" + if (s.isDottedBeat) " ♩." else "",
                     compact = compact,
                 ) { onPanel(MetroPanel.SIGNATURE) }
@@ -986,7 +1037,7 @@ private fun BentoGrid(
                     onClick = onResetAccents,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .semantics { contentDescription = "重置重音" },
+                        .semantics { contentDescription = L10n.t("重置重音") },
                 ) {
                     Icon(Icons.Filled.Refresh, contentDescription = null,
                         modifier = Modifier.size(14.dp),
@@ -994,15 +1045,16 @@ private fun BentoGrid(
                 }
             }
             TileButton(
-                title = "细分",
+                title = L10n.t("细分"),
                 value = MetronomeSettings.subdivisionOptions
-                    .firstOrNull { it.first == s.subdivision }?.second ?: "",
+                    .firstOrNull { it.first == s.subdivision }?.second
+                    ?.let { L10n.t(it) } ?: "",
                 compact = compact,
                 modifier = Modifier.weight(1f),
             ) { onPanel(MetroPanel.SUBDIVISION) }
             TileButton(
-                title = "音色",
-                value = s.timbre.sourceName,
+                title = L10n.t("音色"),
+                value = L10n.t(s.timbre.sourceName),
                 compact = compact,
                 modifier = Modifier.weight(1f),
             ) { onPanel(MetroPanel.TIMBRE) }
@@ -1010,7 +1062,7 @@ private fun BentoGrid(
         if (s.groupingAvailable) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TileButton(
-                    title = "重音分组",
+                    title = L10n.t("重音分组"),
                     value = MetronomeSettings.groupsFromAccents(s.beatAccents)
                         .joinToString("+"),
                     compact = compact,
@@ -1020,16 +1072,16 @@ private fun BentoGrid(
             }
         }
         WideMenuRow(
-            title = "预设",
-            value = state.activePreset?.name ?: "选择",
+            title = L10n.t("预设"),
+            value = state.activePreset?.let { if (it.builtin) L10n.t(it.name) else it.name } ?: L10n.t("选择"),
             compact = compact,
         ) { onPanel(MetroPanel.PRESET) }
         WideMenuRow(
-            title = "渐速",
+            title = L10n.t("渐速"),
             value = if (state.rampState.active) {
                 "${state.rampState.from} → ${state.rampState.to}"
             } else {
-                "关闭"
+                L10n.t("关闭")
             },
             compact = compact,
         ) { onPanel(MetroPanel.RAMP) }
@@ -1098,7 +1150,7 @@ private fun WideMenuRow(
 // MARK: - START 主鈕（運行中 brightness 呼吸；漸速進度填充）
 
 @Composable
-private fun StartButton(viewModel: MetronomeViewModel, state: MetronomeUiState, compact: Boolean) {
+private fun StartButton(viewModel: MetronomeViewModel, state: MetronomeUiState, heightDp: Float) {
     // container 保持 colorScheme.primary、字色以 onPrimary 配對
     // （palette.accent 深色值配白字對比僅約 3.65，不足）。
     val accent = MaterialTheme.colorScheme.primary
@@ -1121,7 +1173,7 @@ private fun StartButton(viewModel: MetronomeViewModel, state: MetronomeUiState, 
         colors = ButtonDefaults.buttonColors(containerColor = accent),
         modifier = Modifier
             .fillMaxWidth()
-            .height(if (compact) 48.dp else 52.dp),
+            .height(heightDp.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -1141,7 +1193,7 @@ private fun StartButton(viewModel: MetronomeViewModel, state: MetronomeUiState, 
                 )
             }
             Text(
-                if (state.isPlaying) "停止节拍器 · STOP" else "启动节拍器 · START",
+                if (state.isPlaying) L10n.t("停止节拍器 · STOP") else L10n.t("启动节拍器 · START"),
                 fontSize = 16.sp, fontWeight = FontWeight.Bold, color = onAccent,
                 modifier = Modifier.align(Alignment.Center),
             )

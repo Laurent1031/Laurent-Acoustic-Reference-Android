@@ -60,11 +60,12 @@ import org.json.JSONObject
  * - 欄位名：state-v1 兩邊皆長名（已逐字核對 iOS CodingKeys 與
  *   StateJson），無改名遷移；橋接只做 JSON 形狀與模型轉換。
  *
- * 生命週期：本類隨 MainActivity 建構；Activity 因配置變更重建
- * 時整圖重建（Repository 自 DataStore 同步載入、引擎重創），
- * 狀態不丟。ViewModel 為手動建構（未走 ViewModelProvider），
- * 其 viewModelScope 不隨 onCleared 關閉——重建頻率低（方向變化
- * 已由 manifest configChanges 攔下），代價可接受；遷移至
+ * 生命週期：進程單例，經 ServiceGraph.getOrCreate 首次建構
+ * （2026-12-19 雙實例修復：此前隨 MainActivity 建構、重建即
+ * 第二套引擎／節拍器且舊調度不停，背景回前景雙擊聲）。Activity
+ * 重建只重新綁定本圖；scope 為進程級，橋樑不隨 Activity 銷毀
+ * 而斷。ViewModel 為手動建構（未走 ViewModelProvider），其
+ * viewModelScope 隨本圖存活至進程結束；遷移至
  * ViewModelProvider＋Factory 列後續整理項。
  */
 class AppGraph(
@@ -208,7 +209,9 @@ class AppGraph(
         // 兩 Service 共用同一引擎與播放器（見 service/ServiceGraph）；
         // 並啟動播放→前台服務橋樑（節拍器／Drone 任一播放中即拉起
         // mediaPlayback 前台服務＋通知控制，皆停即收）。
-        ServiceGraph.graph = this
+        // 2026-12-19：建構入口收斂為 ServiceGraph.getOrCreate
+        // 進程單例，登記只認首圖、不再被 Activity 重建覆蓋。
+        ServiceGraph.register(this)
         startPlaybackForegroundBridge()
     }
 
@@ -217,8 +220,10 @@ class AppGraph(
     /** 橋樑快照：只含影響通知文案／存亡的欄位，distinct 後才動作。 */
     private data class PlaybackSnapshot(
         val metronomePlaying: Boolean,
+        val metronomePausedByInterruption: Boolean,
         val bpm: Int,
         val dronePlaying: Boolean,
+        val dronePausedByInterruption: Boolean,
         val droneTimbreWire: String,
     )
 
@@ -226,13 +231,16 @@ class AppGraph(
         scope.launch {
             combine(
                 metronomePlayer.isPlaying,
+                metronomePlayer.isPausedByInterruption,
                 dronePlayer.state,
                 metronomeViewModel.state,
-            ) { metronomePlaying, drone, metronomeUi ->
+            ) { metronomePlaying, metronomePaused, drone, metronomeUi ->
                 PlaybackSnapshot(
                     metronomePlaying = metronomePlaying,
+                    metronomePausedByInterruption = metronomePaused,
                     bpm = metronomeUi.settings.bpm,
                     dronePlaying = drone.isPlaying,
+                    dronePausedByInterruption = drone.isPausedByInterruption,
                     droneTimbreWire = drone.timbre.wire,
                 )
             }.distinctUntilChanged().collect { snapshot ->

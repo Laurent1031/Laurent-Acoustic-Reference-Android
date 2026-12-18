@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.laurent.acousticreference.data.L10n
 import com.laurent.acousticreference.feature.tuner.TraceSample
 import com.laurent.acousticreference.ui.theme.LocalTunerPalette
 import com.laurent.acousticreference.ui.theme.TunerPalette
@@ -97,7 +98,7 @@ fun PitchTraceView(
                 color = if (frozen) palette.accent.copy(alpha = 0.5f) else palette.traceBorder,
                 shape = shape,
             )
-            .semantics { contentDescription = "音高軌跡，點按定格" }
+            .semantics { contentDescription = L10n.t("音高轨迹，点按定格") }
             .clickable(role = Role.Button, onClick = onTap)
     ) {
         Canvas(Modifier.fillMaxSize()) {
@@ -110,7 +111,7 @@ fun PitchTraceView(
             }
         }
         Text(
-            text = "音高軌跡 · PITCH TRACE",
+            text = L10n.t("音高轨迹 · PITCH TRACE"),
             fontSize = 8.5.sp,
             fontWeight = FontWeight.Bold,
             color = palette.textMuted,

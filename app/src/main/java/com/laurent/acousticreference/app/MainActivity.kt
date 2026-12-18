@@ -12,17 +12,22 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -42,13 +47,13 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.laurent.acousticreference.audio.AudioInterruptionState
 import com.laurent.acousticreference.data.AppMode
 import com.laurent.acousticreference.data.AppTheme
 import com.laurent.acousticreference.data.L10n
@@ -57,6 +62,7 @@ import com.laurent.acousticreference.feature.metronome.MetronomeScreen
 import com.laurent.acousticreference.feature.settings.SettingsScreen
 import com.laurent.acousticreference.feature.tuner.TunerScreen
 import com.laurent.acousticreference.platform.entry.RouteEntry
+import com.laurent.acousticreference.service.ServiceGraph
 import com.laurent.acousticreference.data.AppState
 import com.laurent.acousticreference.ui.layout.AppWindowLayout
 import com.laurent.acousticreference.ui.layout.rememberAppWindowLayout
@@ -104,10 +110,11 @@ class MainActivity : ComponentActivity() {
         // 練習工具：前景運行保持螢幕常亮（設定頁資訊列同義宣稱）。
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         enableEdgeToEdge()
-        graph = AppGraph(
+        // 進程單例圖（2026-12-19 雙實例修復）：Activity 重建只
+        // 重新綁定同一 AppGraph／播放引擎，不新建第二套節拍器。
+        graph = ServiceGraph.getOrCreate(
             context = applicationContext,
             application = application,
-            scope = lifecycleScope,
         )
         val startRoute = RouteEntry.routeFrom(intent) ?: Routes.TUNER
         setContent {
@@ -267,11 +274,15 @@ private fun AcousticShell(
                         }
                     },
                 ) { innerPadding ->
-                    NavHost(
-                        navController = navController,
-                        startDestination = startRoute,
-                        modifier = Modifier.padding(innerPadding),
-                    ) {
+                    Column(modifier = Modifier.padding(innerPadding)) {
+                        // 音頻焦點中斷橫幅（全區共用，調音／節拍器／
+                        // Drone 任一受影響都在殼層呈現，不假裝在播）。
+                        InterruptionBanner(graph)
+                        NavHost(
+                            navController = navController,
+                            startDestination = startRoute,
+                            modifier = Modifier.weight(1f),
+                        ) {
                         composable(Routes.TUNER) {
                             TunerDestination(graph, windowLayout)
                         }
@@ -293,7 +304,60 @@ private fun AcousticShell(
                                 windowLayout = windowLayout,
                             )
                         }
+                        }
                     }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 音頻焦點中斷橫幅（Material 3，殼層全區共用）：
+ * - 暫時丟失：常駐橫幅說明已暫停、恢復後自動繼續（不帶關閉鈕，
+ *   焦點恢復即自行消失）；
+ * - 永久丟失：橫幅說明播放已停止，帶關閉鈕（或下一次成功啟動
+ *   自動清除，見 SharedAudioEngine）。
+ * 文案走 L10n 源串鍵（繁／簡／英已補，其餘語言回退繁體）。
+ */
+@Composable
+private fun InterruptionBanner(graph: AppGraph) {
+    val interruption by graph.sharedEngine.interruption.collectAsStateWithLifecycle()
+    if (interruption == AudioInterruptionState.None) return
+    val paused = interruption == AudioInterruptionState.PausedTransient
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = if (paused) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.errorContainer
+        },
+        contentColor = if (paused) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onErrorContainer
+        },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        ) {
+            Text(
+                text = L10n.t(
+                    if (paused) {
+                        "音频被其他应用占用，已暂停，恢复后将自动继续"
+                    } else {
+                        "音频焦点已丢失，播放已停止"
+                    },
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            if (!paused) {
+                TextButton(onClick = { graph.sharedEngine.dismissInterruptionNotice() }) {
+                    Text(L10n.t("关闭"))
                 }
             }
         }
@@ -399,6 +463,17 @@ private fun TunerDestination(
     }
     DisposableEffect(viewModel) {
         onDispose { viewModel.setMicActive(false) }
+    }
+    // 音頻焦點永久丟失：引擎已停、音高源已自停，同步清 micActive，
+    // 調音頁不假裝收音（暫時中斷不關麥，恢復自動續收，殼層橫幅
+    // 呈現暫停態）。
+    val interruption by graph.sharedEngine.interruption.collectAsStateWithLifecycle()
+    LaunchedEffect(interruption, viewModel) {
+        if (interruption == AudioInterruptionState.LostPermanent &&
+            viewModel.uiState.value.micActive
+        ) {
+            viewModel.setMicActive(false)
+        }
     }
 
     TunerScreen(

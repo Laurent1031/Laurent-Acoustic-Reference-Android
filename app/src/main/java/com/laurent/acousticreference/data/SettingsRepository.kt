@@ -548,7 +548,8 @@ class SettingsRepository(
             plan.justTonicPc?.let { tuner = tuner.copy(justTonicPc = it) }
             plan.hapticsOn?.let { tuner = tuner.copy(hapticsOn = it) }
             plan.soundsOn?.let { tuner = tuner.copy(soundsOn = it) }
-            // tuningHapticsOn 為原生專屬開關，不隨備份遷移（iOS 同）。
+            // tuningHapticsOn 走原生擴展鍵遷移；舊備份缺鍵保留現行值。
+            plan.tuningHapticsOn?.let { tuner = tuner.copy(tuningHapticsOn = it) }
             next = next.copy(tunerSettings = tuner)
 
             if (plan.hasProfile) {
@@ -559,12 +560,22 @@ class SettingsRepository(
                 plan.droneFollow?.let { next = next.copy(droneFollow = it) }
                 plan.autoMicOnEnter?.let { next = next.copy(autoMicOnEnter = it) }
                 plan.metronomeUserPresets?.let { next = next.copy(metronomeUserPresets = it) }
-                plan.metronomeDefault?.let { next = next.copy(metronomeDefault = it) }
+                // 預設態：原生擴展明示（含 null＝未設默認）整份覆寫；
+                // 舊備份僅在母本 default* 推導出值時覆寫。
+                if (plan.metronomeDefaultSet) {
+                    next = next.copy(metronomeDefault = plan.metronomeDefault)
+                } else {
+                    plan.metronomeDefault?.let { next = next.copy(metronomeDefault = it) }
+                }
+                // 目前節拍器整組（原生擴展）；舊備份缺鍵保留現行值。
+                plan.metronomeSettings?.let { next = next.copy(metronomeSettings = it) }
             }
             if (plan.hasSettings) {
                 plan.language?.let { next = next.copy(language = it) }
                 plan.appMode?.let { next = next.copy(appMode = it) }
                 plan.themePreference?.let { next = next.copy(themePreference = it) }
+                plan.tunerDisplayMode?.let { next = next.copy(tunerDisplayMode = it) }
+                plan.dynamicColorEnabled?.let { next = next.copy(dynamicColorEnabled = it) }
                 plan.glassOpacity?.let { next = next.copy(glassOpacity = it) }
             }
             // 背景三欄（profile／settings 共用映射，plan 欄位不分段）：
@@ -572,8 +583,29 @@ class SettingsRepository(
             plan.bgColorHex?.let { next = next.copy(bgColor = it) }
             next
         }
-        // 主樂器走 setPrimaryInstrument 統一不變量（primary 同步入收藏首位）：
-        plan.primaryInstrumentId?.let { setPrimaryInstrument(it) }
+        // 主樂器／選中樂器：
+        // - 備份帶收藏清單時收藏已整段精確替換，主／選中直接寫入，
+        //   不走 setPrimaryInstrument 的「插入收藏首位」（那會污染備份
+        //   收藏的內容與順序，primary 本可不在收藏內）；選中缺鍵時
+        //   沿舊語義收斂為 primary。
+        // - 備份無收藏清單時沿舊路徑 setPrimaryInstrument 維持不變量，
+        //   再以原生擴展 selectedInstId（若有）覆蓋選中態。
+        if (plan.favoriteInstrumentIds != null) {
+            val primary = plan.primaryInstrumentId
+            val selected = plan.selectedInstrumentId ?: primary
+            if (primary != null || selected != null) {
+                update { s ->
+                    var next = s
+                    primary?.let { next = next.copy(primaryInstrumentId = it) }
+                    selected?.let { next = next.copy(selectedInstrumentId = it) }
+                    next
+                }
+                _selectionPulse.update { it + 1 }
+            }
+        } else {
+            plan.primaryInstrumentId?.let { setPrimaryInstrument(it) }
+            plan.selectedInstrumentId?.let { selectInstrument(it) }
+        }
         // 整段替換自訂樂器後重驗選中／主樂器指向（懸空即時收斂，比照 iOS）：
         val after = _state.value
         if (instrument(after.selectedInstrumentId) == null) {
@@ -582,10 +614,13 @@ class SettingsRepository(
         if (instrument(_state.value.primaryInstrumentId) == null) {
             update { it.copy(primaryInstrumentId = it.selectedInstrumentId) }
         }
-        // 背景圖分檔：plan 有圖才換；plan.bgKind 指 image 但無圖資料時不動現行圖
-        // （母本導出省略背景圖的備份不得清掉現行背景）。
+        // 背景圖分檔：plan 有圖才換；備份明示背景非 image 時清舊圖檔
+        // （防殘留日後復活）；bgKind=image 但無圖資料（導出省略）時
+        // 不動現行圖（省略的備份不得清掉現行背景）。
         if (planBg != null) {
             persistBackgroundImage(planBg)
+        } else if (plan.clearCustomBgImage) {
+            persistBackgroundImage(null)
         }
     }
 

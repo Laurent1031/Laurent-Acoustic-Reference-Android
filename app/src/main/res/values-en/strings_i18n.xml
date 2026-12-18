@@ -523,4 +523,46 @@
     <string name="txt_0537">Haptic cues grow stronger as pitch nears the target, with confirmation on entering tolerance and locking</string>
     <string name="txt_0538">No signal · Check the microphone</string>
     <string name="txt_0539">Beat %d</string>
+    <string name="txt_0540">Start Tuning</string>
+    <string name="txt_0541">Tap to start tuning</string>
+    <string name="txt_0542">Tap to freeze</string>
+    <string name="txt_0543">Beat hint</string>
+    <string name="txt_0544">Dotted beat</string>
+    <string name="txt_0545">Count a dotted quarter note as one beat (6/8, 9/8, 12/8)</string>
+    <string name="txt_0546">Built-in</string>
+    <string name="txt_0547">My presets</string>
+    <string name="txt_0548">Preset name</string>
+    <string name="txt_0549">Delete preset</string>
+    <string name="txt_0550">Delete the current preset? This cannot be undone.</string>
+    <string name="txt_0551">Custom tempo ramp</string>
+    <string name="txt_0552">Bars per step</string>
+    <string name="txt_0553">Change per step</string>
+    <string name="txt_0554">You can also tap the beat dots to adjust each beat\'s accent level.</string>
+    <string name="txt_0555">Clear grouping</string>
+    <string name="txt_0556">Decrease</string>
+    <string name="txt_0557">Increase</string>
+    <string name="txt_0558">Delete this group</string>
+    <string name="txt_0559">Apply grouping</string>
+    <string name="txt_0560">In progress: %d → %d</string>
+    <string name="txt_0561">Group %d</string>
+    <string name="txt_0562">Total %d / %d</string>
+    <string name="txt_0563">Add custom instrument</string>
+    <string name="txt_0564">Search instruments</string>
+    <string name="txt_0565">Remove from favorites</string>
+    <string name="txt_0566">Add to favorites</string>
+    <string name="txt_0567">Name</string>
+    <string name="txt_0568">Please enter a name</string>
+    <string name="txt_0569">English name (optional)</string>
+    <string name="txt_0570">Key (optional, e.g. 1 = E♭)</string>
+    <string name="txt_0571">Lowest note</string>
+    <string name="txt_0572">Highest note</string>
+    <string name="txt_0573">Category</string>
+    <string name="txt_0574">Lower %s</string>
+    <string name="txt_0575">Raise %s</string>
+    <string name="txt_0576">Delete “%s”? This cannot be undone.</string>
+    <string name="txt_0577">Keep at least one favorite</string>
+    <string name="txt_0578">Pitch trace, tap to freeze</string>
+    <!-- 2026-12-19 audio-focus interruption fix, hand-added pending dictionary sync -->
+    <string name="txt_0579">Audio is in use by another app — paused, will resume automatically</string>
+    <string name="txt_0580">Audio focus lost — playback stopped</string>
 </resources>

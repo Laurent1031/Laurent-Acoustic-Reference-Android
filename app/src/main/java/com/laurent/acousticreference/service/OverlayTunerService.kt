@@ -29,6 +29,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.laurent.acousticreference.app.MainActivity
 import com.laurent.acousticreference.app.toFeatureTemperament
+import com.laurent.acousticreference.audio.AudioInterruptionState
 import com.laurent.acousticreference.audio.EnginePitchSource
 import com.laurent.acousticreference.data.L10n
 import com.laurent.acousticreference.data.TunerSettings
@@ -44,6 +45,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -360,6 +362,16 @@ class OverlayTunerService : Service() {
 
     private fun startPitchPipeline() {
         val graph = ServiceGraph.graph ?: return
+        // 音頻焦點永久丟失：引擎已停、音高源已自停，懸浮窗自關
+        // 不留假運行（暫時中斷不關，讀數斷供呈現 —，恢復自動續上）。
+        // drop(1) 跳過 StateFlow 初始重播：上一輪 LostPermanent
+        // 提示未清時重開懸浮窗，音高源啟動會自癒引擎並清提示，
+        // 不得被舊狀態瞬間關閉。
+        scope.launch {
+            graph.sharedEngine.interruption.drop(1).collect { state ->
+                if (state == AudioInterruptionState.LostPermanent) shutdown()
+            }
+        }
         settingsJob = scope.launch {
             graph.repository.state
                 .map { it.tunerSettings }

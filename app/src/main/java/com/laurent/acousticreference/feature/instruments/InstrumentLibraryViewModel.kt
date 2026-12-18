@@ -1,5 +1,6 @@
 package com.laurent.acousticreference.feature.instruments
 
+import com.laurent.acousticreference.data.L10n
 import com.laurent.acousticreference.feature.tuner.PitchMath
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,7 +43,7 @@ data class CustomInstrumentFormState(
             TranspositionOption.base
         } else {
             TranspositionOption.base +
-                TranspositionOption(transposition, "移调 $transposition（自定义）")
+                TranspositionOption(transposition, L10n.t("移调 %ld（自定义）", transposition))
         }
 }
 
