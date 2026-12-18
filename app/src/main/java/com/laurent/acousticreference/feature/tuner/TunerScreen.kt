@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -242,12 +243,15 @@ private fun PortraitTunerLayout(
         (0.18f + availHeightDp * 0.00022f).coerceIn(0.26f, 0.38f) +
             if (performanceMode && !short) 0.10f else 0f
         ).coerceAtMost(0.48f)
+    // 無條件 remember（勿放進 Modifier.then 的 if 分支：@Composable
+    // 呼叫位置＋slot 隨 short 切換 churn，CI #17 嫌疑項上提）。
+    val scrollState = rememberScrollState()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .then(
-                if (short) Modifier.verticalScroll(rememberScrollState())
+                if (short) Modifier.verticalScroll(scrollState)
                 else Modifier
             )
             .padding(horizontal = 16.dp)
@@ -556,6 +560,7 @@ private fun DisplayArea(
 }
 
 /** 顯示模式分段：Material 3 Segmented Button（規格 §3.1 定版對應物），順序［指針｜頻閃］。 */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DisplayModeToggle(viewModel: TunerViewModel) {
     val displayMode by rememberSlice(viewModel) { it.displayMode }

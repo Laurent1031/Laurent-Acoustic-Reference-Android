@@ -144,6 +144,9 @@ fun MetronomeScreen(
         val scrollable = availHeightDp <
             600f + if (state.settings.groupingAvailable) 80f else 0f
         val scrollStageHeightDp = (availHeightDp * 0.36f).coerceIn(150f, 190f)
+        // 無條件 remember（勿放進 Modifier.then 的 if 分支：@Composable
+        // 呼叫位置＋slot 隨 scrollable 切換 churn，CI #17 嫌疑項上提）。
+        val scrollState = rememberScrollState()
         if (windowLayout.useDualPane || windowLayout.isTabletop) {
             // 大屏雙欄（折疊展開／平板）：左舞台（提示／預備拍／圓點／
             // 錶盤推子）、右控制（步進／編輯／預置／bento／START）；
@@ -212,7 +215,7 @@ fun MetronomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .then(
-                    if (scrollable) Modifier.verticalScroll(rememberScrollState())
+                    if (scrollable) Modifier.verticalScroll(scrollState)
                     else Modifier
                 )
                 .padding(horizontal = 16.dp)
