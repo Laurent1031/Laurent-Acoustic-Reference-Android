@@ -5,6 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -37,3 +40,10 @@ jobs:
           name: AcousticReference-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Publish release APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/*.apk AcousticReference-debug.apk
+          gh release create v1.0.2 AcousticReference-debug.apk --title v1.0.2 --notes "Six fixes: audio focus interruption UI, metronome double instance, i18n wiring for three pages, backup round-trip fields, split-screen overflow, excess bottom space." || gh release upload v1.0.2 AcousticReference-debug.apk --clobber
