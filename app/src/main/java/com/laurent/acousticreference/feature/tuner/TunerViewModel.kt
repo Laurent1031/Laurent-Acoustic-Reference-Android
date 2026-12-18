@@ -208,7 +208,7 @@ class TunerViewModel(
             noteText = if (hasSignal) PitchMath.noteNames[mod12(targetMidi!!)] else current.noteText,
             octaveText = if (hasSignal) PitchMath.octave(targetMidi!!).toString() else current.octaveText,
             solfegeText = if (hasSignal) {
-                本调 " + PitchMath.solfegeNames[mod12(targetMidi!!)]
+                "本调 " + PitchMath.solfegeNames[mod12(targetMidi!!)]
             } else {
                 current.solfegeText
             },
