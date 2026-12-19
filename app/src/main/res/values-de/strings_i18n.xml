@@ -544,4 +544,23 @@
     <string name="txt_0576">„%s“ löschen? Dies kann nicht rückgängig gemacht werden.</string>
     <string name="txt_0577">Mindestens einen Favoriten behalten</string>
     <string name="txt_0578">Tonhöhenverlauf, tippen zum Einfrieren</string>
+    <string name="txt_0579">Schwebendes Stimmgerät</string>
+    <string name="txt_0580">Läuft · Zeigt Tonhöhe und Cent über anderen Apps; verschiebbar</string>
+    <string name="txt_0581">Beim Einschalten werden Sie zur Berechtigung „Über anderen Apps anzeigen“ geführt</string>
+    <string name="txt_0582">Zeigt Tonhöhe und Cent über anderen Apps; verschiebbar</string>
+    <string name="txt_0583">Wiedergabebenachrichtigungen</string>
+    <string name="txt_0584">Steuerungsbenachrichtigung anzeigen, wenn Metronom und Drone im Hintergrund spielen</string>
+    <string name="txt_0585">Ohne Berechtigung erscheint die Hintergrundwiedergabe nur im Eintrag des System-Vordergrunddiensts</string>
+    <string name="txt_0586">Benachrichtigungen erlauben</string>
+    <string name="txt_0587">Dynamische Farbe · Material You</string>
+    <string name="txt_0588">Erzeugt die Oberflächenfarben aus Ihrem Hintergrundbild; ausgeschaltet wird Markenblau verwendet. Signalfarben wie die Stimmungsanzeige bleiben unverändert</string>
+    <string name="txt_0589">Backup-Export fehlgeschlagen. Bitte wählen Sie den Speicherort erneut</string>
+    <string name="txt_0590">Tonhöhe wird über anderen Apps angezeigt</string>
+    <string name="txt_0591">Wird abgespielt</string>
+    <string name="txt_0592">Abspielen</string>
+    <string name="txt_0593">Alle stoppen</string>
+    <string name="txt_0594">Instrumente</string>
+    <string name="txt_0595">Audio wird von einer anderen App verwendet. Die Wiedergabe ist pausiert und wird automatisch fortgesetzt</string>
+    <string name="txt_0596">Das Backup enthält alle Einstellungen (einschließlich Stimm-Haptik); Systemberechtigungen werden nicht mit dem Backup übertragen</string>
+    <string name="txt_0597">Hält den Bildschirm eingeschaltet, solange die App im Vordergrund ist; keine manuelle Einstellung nötig</string>
 </resources>

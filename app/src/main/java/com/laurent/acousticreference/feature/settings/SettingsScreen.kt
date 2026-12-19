@@ -80,6 +80,7 @@ import com.laurent.acousticreference.data.PitchMode
 import com.laurent.acousticreference.data.Temperament
 import com.laurent.acousticreference.data.TunerDisplayMode
 import com.laurent.acousticreference.service.OverlayTunerService
+import kotlinx.coroutines.delay
 
 /**
  * 設定頁（Material 3 原生組件；規格書 §3.1 對照：設定列表＝ListItem＋Switch、
@@ -104,8 +105,6 @@ fun SettingsScreen(
     val pendingPlan by viewModel.pendingImportPlan.collectAsStateWithLifecycle()
     val importError by viewModel.importError.collectAsStateWithLifecycle()
     val hasPreImport by viewModel.hasPreImportSnapshot.collectAsStateWithLifecycle()
-    val currentIcon by viewModel.currentIcon.collectAsStateWithLifecycle()
-    val iconError by viewModel.iconSwitchError.collectAsStateWithLifecycle()
     val bgImageError by viewModel.backgroundImageError.collectAsStateWithLifecycle()
     val exportError by viewModel.exportError.collectAsStateWithLifecycle()
 
@@ -115,6 +114,15 @@ fun SettingsScreen(
     @Suppress("UNUSED_VARIABLE") val langTick = L10n.language
 
     var openSheet by remember { mutableStateOf<SheetKind?>(null) }
+    // 「設為默認」按鈕回饋：按下即顯示已設文案，2 秒後自動收起
+    // （摘要行本身亦即時更新為新默認值）。
+    var metronomeDefaultSaved by remember { mutableStateOf(false) }
+    LaunchedEffect(metronomeDefaultSaved) {
+        if (metronomeDefaultSaved) {
+            delay(2000)
+            metronomeDefaultSaved = false
+        }
+    }
     var showResetDialog by remember { mutableStateOf(false) }
     var showColorDialog by remember { mutableStateOf(false) }
 
@@ -366,9 +374,23 @@ fun SettingsScreen(
                     title = L10n.t("将当前节拍器参数设为默认"),
                     sub = viewModel.metronomeDefaultSummary(),
                 )
-                Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Button(onClick = { viewModel.saveCurrentMetronomeAsDefault() }) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Button(onClick = {
+                        viewModel.saveCurrentMetronomeAsDefault()
+                        metronomeDefaultSaved = true
+                    }) {
                         Text(L10n.t("设为默认"))
+                    }
+                    if (metronomeDefaultSaved) {
+                        Text(
+                            text = L10n.t("已将当前节拍器参数设为默认"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                     }
                 }
             }
@@ -431,35 +453,9 @@ fun SettingsScreen(
             }
         }
 
-        // MARK: 應用圖標
-        item {
-            SettingsCard {
-                LabelRow(
-                    title = L10n.t("应用图标"),
-                    sub = L10n.t("选择主画面图标，切换立即生效"),
-                )
-                FlowRow(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    AppIconOption.entries.forEach { option ->
-                        FilterChip(
-                            selected = currentIcon == option,
-                            onClick = { viewModel.setAppIcon(option) },
-                            label = { Text(L10n.t(option.displaySourceKey)) },
-                        )
-                    }
-                }
-                if (iconError) {
-                    Text(
-                        text = L10n.t("图标切换失败，请重试"),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    )
-                }
-            }
-        }
+        // 應用圖標卡已移除：manifest 無 activity-alias、切換器恆為
+        // UnavailableAppIconSwitcher（setIcon 恆 false），留卡即死按鈕；
+        // alias 落地後再恢復此卡。
 
         // MARK: 反饋
         item {
@@ -504,7 +500,7 @@ fun SettingsScreen(
             SettingsCard {
                 LabelRow(
                     title = L10n.t("屏幕常亮"),
-                    sub = L10n.t("校音或节拍器运行时自动保持屏幕常亮，无需手动设置"),
+                    sub = L10n.t("应用在前台时保持屏幕常亮，无需手动设置"),
                 )
             }
         }
@@ -586,7 +582,7 @@ fun SettingsScreen(
                         ) { Text(L10n.t("还原导入前状态")) }
                     }
                     Text(
-                        text = L10n.t("原生专属开关不随备份迁移（如调音触觉）"),
+                        text = L10n.t("备份包含全部设置（含调音触觉）；系统权限不随备份迁移"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -866,6 +862,9 @@ private fun PickerRow(
                 text = valueLabel,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 180.dp),
             )
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -898,7 +897,7 @@ private fun <T> SegmentedRow(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp),
-                ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                ) { Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             }
         }
         Spacer(Modifier.height(4.dp))
@@ -992,6 +991,7 @@ private fun BluetoothCompRow(valueMs: Int, onCommit: (Int) -> Unit) {
 }
 
 /** 自訂背景控制（僅 theme=CUSTOM 時顯示，比照 iOS 顯隱條件）。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BackgroundControls(
     state: AppState,
@@ -1013,7 +1013,10 @@ private fun BackgroundControls(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             OutlinedButton(onClick = onPickColor) { Text(L10n.t("自选色彩")) }
             OutlinedButton(onClick = onPickImage) { Text(L10n.t("选择图片")) }
             if (state.bgKind.isNotEmpty()) {
@@ -1035,15 +1038,19 @@ private fun BackgroundColorDialog(onDismiss: () -> Unit, onPick: (String) -> Uni
         onDismissRequest = onDismiss,
         title = { Text(L10n.t("自选色彩")) },
         text = {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 palette.forEach { hex ->
-                    // 觸控目標 48dp（此前 44dp 命中、36dp 視覺）：
-                    // 外框 48、內縮 6，色塊視覺維持 36dp。
+                    // 觸控目標 48dp：clickable 須在 padding 之前，
+                    // 否則命中區被內縮成 36dp；外框 48、內縮 6，
+                    // 色塊視覺維持 36dp。
                     androidx.compose.foundation.layout.Box(
                         modifier = Modifier
                             .size(48.dp)
-                            .padding(6.dp)
-                            .clickable { onPick(hex) },
+                            .clickable { onPick(hex) }
+                            .padding(6.dp),
                     ) {
                         Card(
                             colors = CardDefaults.cardColors(

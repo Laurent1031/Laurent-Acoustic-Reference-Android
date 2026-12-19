@@ -243,7 +243,7 @@ fun MetronomeScreen(
                     viewModel, state,
                     contentWidthDp = contentWidth.value,
                     rowHeightDp = dotsHeightDp,
-                    cellHeightDp = dotsHeightDp - 14f,
+                    cellHeightDp = dotsHeightDp - 17f,
                 )
             }
             // 舞台：常規權重吸收剩餘高；捲動模式主軸無限高、weight
@@ -339,13 +339,13 @@ private fun HintRow(viewModel: MetronomeViewModel, state: MetronomeUiState, comp
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = 34.dp)
             .clickable { viewModel.hintTapped() }
             .semantics { contentDescription = L10n.t("节拍提示") },
     ) {
         Text(
             text = viewModel.hintText(),
-            fontSize = 12.sp, fontWeight = FontWeight.Medium,
+            fontSize = 13.sp, fontWeight = FontWeight.Medium,
             color = if (isCountIn) palette.warn
                 else MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -556,7 +556,7 @@ private fun BeatDotCell(
         }
         Text(
             L10n.t(MetronomeSettings.levelLabels[lvl.coerceIn(0, 3)]),
-            fontSize = 9.sp, fontWeight = FontWeight.SemiBold,
+            fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -587,7 +587,7 @@ private fun StageRow(
             BpmDialView(viewModel, dialSize, onTapNumber)
             Spacer(Modifier.weight(1f))
             // 推子內縮：軌道右緣距螢幕邊 ≥24dp，避開系統邊緣手勢熱區（§2 #11）。
-            BpmFaderView(viewModel, railHeight = dialSize, modifier = Modifier.padding(end = 8.dp))
+            BpmFaderView(viewModel, railHeight = dialSize, modifier = Modifier.padding(end = 4.dp).width(68.dp))
         }
     }
 }
@@ -656,17 +656,31 @@ private fun BpmDialView(
                     style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
                 )
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                OdometerView(viewModel, dial, size)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(horizontal = 18.dp),
+            ) {
+                // BPM 大數字為主視覺（母本）：直接以設定值渲染，
+                // 不依賴里程表條帶裁切，任何字體縮放下必可見。
                 Text(
-                    "BPM", fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                    "${state.settings.bpm}",
+                    fontSize = minOf(56f, maxOf(30f, size.value * 0.32f)).sp,
+                    lineHeight = minOf(56f, maxOf(30f, size.value * 0.32f)).sp,
+                    fontWeight = FontWeight.Bold,
+                    color = LocalTunerPalette.current.textPrimary,
+                    maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+                )
+                Text(
+                    "BPM", fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                     letterSpacing = 2.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, softWrap = false,
                 )
                 Text(
                     MetronomeSettings.tempoTerm(state.settings.bpm),
-                    fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp, color = accent,
+                    fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp, color = accent,
+                    maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
                 )
             }
         }
@@ -805,9 +819,10 @@ private fun BpmFaderView(
     ) {
         Text(
             "${state.settings.bpmMaxNow}",
-            fontSize = 10.sp, fontWeight = FontWeight.Bold,
+            fontSize = 11.sp, fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.height(14.dp),
+            maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+            modifier = Modifier.height(16.dp).fillMaxWidth(),
         )
         Box(
             modifier = Modifier
@@ -896,9 +911,10 @@ private fun BpmFaderView(
         }
         Text(
             "${MetronomeSettings.BPM_MIN}",
-            fontSize = 10.sp, fontWeight = FontWeight.Bold,
+            fontSize = 11.sp, fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.height(14.dp),
+            maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+            modifier = Modifier.height(16.dp).fillMaxWidth(),
         )
     }
     @Suppress("UNUSED_EXPRESSION") faderSnapped
@@ -1004,14 +1020,37 @@ private fun BpmEditorRow(viewModel: MetronomeViewModel, onClose: () -> Unit) {
 
 @Composable
 private fun TempoPresetRow(viewModel: MetronomeViewModel, state: MetronomeUiState) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(MetronomeSettings.tempoPresets) { (bpm, name) ->
-            FilterChip(
-                selected = state.settings.bpm == bpm,
-                onClick = { viewModel.setBpm(bpm) },
-                label = { Text(L10n.t("$name $bpm"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold) },
-            )
+    Box(modifier = Modifier.fillMaxWidth()) {
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(end = 28.dp),
+        ) {
+            items(MetronomeSettings.tempoPresets) { (bpm, name) ->
+                FilterChip(
+                    selected = state.settings.bpm == bpm,
+                    onClick = { viewModel.setBpm(bpm) },
+                    label = {
+                        Text(
+                            L10n.t(name) + " $bpm", fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, softWrap = false,
+                        )
+                    },
+                )
+            }
         }
+        // 右緣漸隱提示可橫滑（不攔截點按）。
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .width(28.dp)
+                .height(40.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color.Transparent, MaterialTheme.colorScheme.background)
+                    )
+                ),
+        )
     }
 }
 

@@ -562,7 +562,23 @@
     <string name="txt_0576">Delete “%s”? This cannot be undone.</string>
     <string name="txt_0577">Keep at least one favorite</string>
     <string name="txt_0578">Pitch trace, tap to freeze</string>
-    <!-- 2026-12-19 audio-focus interruption fix, hand-added pending dictionary sync -->
-    <string name="txt_0579">Audio is in use by another app — paused, will resume automatically</string>
-    <string name="txt_0580">Audio focus lost — playback stopped</string>
+    <string name="txt_0579">Floating tuner</string>
+    <string name="txt_0580">Running · Shows pitch and cents over other apps; drag to move</string>
+    <string name="txt_0581">Turning this on will guide you to grant the “Display over other apps” permission</string>
+    <string name="txt_0582">Shows pitch and cents over other apps; drag to move</string>
+    <string name="txt_0583">Playback notifications</string>
+    <string name="txt_0584">Show playback controls while the metronome and Drone play in the background</string>
+    <string name="txt_0585">Without permission, background playback appears only in the system foreground-service entry</string>
+    <string name="txt_0586">Allow notifications</string>
+    <string name="txt_0587">Dynamic color · Material You</string>
+    <string name="txt_0588">Generates interface colors from your wallpaper; when off, brand blue is used. Signal colors such as the in-tune indication are unaffected</string>
+    <string name="txt_0589">Backup export failed. Please choose a save location again</string>
+    <string name="txt_0590">Showing pitch over other apps</string>
+    <string name="txt_0591">Now playing</string>
+    <string name="txt_0592">Play</string>
+    <string name="txt_0593">Stop all</string>
+    <string name="txt_0594">Instrument Library</string>
+    <string name="txt_0595">Audio is in use by another app. Playback is paused and will resume automatically</string>
+    <string name="txt_0596">The backup includes all settings (including tuning haptics); system permissions do not transfer with the backup</string>
+    <string name="txt_0597">Keeps the screen on while the app is in the foreground; no manual setup needed</string>
 </resources>

@@ -234,15 +234,17 @@ class SettingsViewModel(
         viewModelScope.launch {
             val text = withContext(Dispatchers.IO) {
                 try {
-                    // 限讀 24MB：備份含背景圖上限約 16MB data URL，超限視為壞檔防 OOM。
+                    // 限讀 40MB：背景圖 ≤12MB，profile／settings 兩段各寫
+                    // 一份 base64 data URL（各約 16MB）合計約 32MB＋其餘
+                    // 欄位，24MB 上限會誤殺合法備份；超限視為壞檔防 OOM。
                     getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
-                        val buf = ByteArray(24 * 1024 * 1024 + 1)
+                        val buf = ByteArray(40 * 1024 * 1024 + 1)
                         var total = 0
                         while (true) {
                             val n = input.read(buf, total, buf.size - total)
                             if (n < 0) break
                             total += n
-                            if (total > 24 * 1024 * 1024) return@use null
+                            if (total > 40 * 1024 * 1024) return@use null
                         }
                         String(buf, 0, total, Charsets.UTF_8)
                     }

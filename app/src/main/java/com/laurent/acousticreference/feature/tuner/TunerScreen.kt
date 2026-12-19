@@ -231,16 +231,16 @@ private fun PortraitTunerLayout(
 ) {
     val performanceMode by rememberSlice(viewModel) { it.performanceMode }
     val tier = heightTierOf(availHeightDp)
-    val short = tier == HeightTier.Short
+    val short = availHeightDp < 660f // Compact 區間固定列可能超高，捲動兜底保停止鈕可達
     val compact = tier == HeightTier.Short || tier == HeightTier.Compact
     val rowSpacing = (4f + (availHeightDp - 360f) / 75f).coerceIn(4f, 12f).dp
-    val traceHeight = (availHeightDp * 0.095f).coerceIn(36f, 104f).dp
+    val traceHeight = (availHeightDp * 0.12f).coerceIn(36f, 124f).dp
     val noteCap = (availHeightDp * 0.08f).coerceIn(34f, 64f)
     val noteSize = minOf(noteCap, maxOf(28f, availHeightDp * 0.07f)) *
         if (performanceMode && !short) 1.12f else 1f
     val octaveSize = minOf(26f, maxOf(14f, availHeightDp * 0.028f))
     val displayCapFraction = (
-        (0.18f + availHeightDp * 0.00022f).coerceIn(0.26f, 0.38f) +
+        (0.22f + availHeightDp * 0.00026f).coerceIn(0.30f, 0.44f) +
             if (performanceMode && !short) 0.10f else 0f
         ).coerceAtMost(0.48f)
     // 無條件 remember（勿放進 Modifier.then 的 if 分支：@Composable
@@ -261,7 +261,7 @@ private fun PortraitTunerLayout(
         BrandRow(viewModel = viewModel, palette = palette)
 
         // 盈餘分散 1/3：品牌↔錶盤（短窗定高 2dp，捲動兜底）。
-        if (short) Spacer(Modifier.height(2.dp)) else Spacer(Modifier.weight(1.0f))
+        if (short) Spacer(Modifier.height(2.dp)) else Spacer(Modifier.weight(0.6f))
 
         DisplayArea(
             viewModel = viewModel,
@@ -281,7 +281,7 @@ private fun PortraitTunerLayout(
         DataCard(viewModel = viewModel, palette = palette, traceHeight = traceHeight, compact = compact)
 
         // 盈餘分散 3/3：數據卡↔麥克風鈕（權重最大但不再獨吞）。
-        if (short) Spacer(Modifier.height(4.dp)) else Spacer(Modifier.weight(1.3f))
+        if (short) Spacer(Modifier.height(4.dp)) else Spacer(Modifier.weight(0.8f))
 
         MicButtonRow(
             viewModel = viewModel,
@@ -653,7 +653,7 @@ private fun NoteRow(
         Box {
             LaurentGlassSurface(
                 shape = RoundedCornerShape(percent = 50),
-                strength = GlassStrength.Default,
+                
             ) {
                 Text(
                     text = localizedSolfege(slice.solfegeText),

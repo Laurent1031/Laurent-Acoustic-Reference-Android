@@ -144,6 +144,18 @@ class AppGraph(
         InstrumentCatalog.load(appContext)
 
         repository = SettingsRepository(appContext, CatalogInstrumentProvider)
+        // 冷啟動種入節拍器默認（本圖為進程單例，init 即冷啟動一次；
+        // Activity 重建不重種）：有 metronomeDefault 即以其覆蓋目前
+        // 參數，令播放器／VM 建構與橋樑同步口徑一致（只種 VM 會被
+        // Repository→VM 橋樑以 metronomeSettings 回灌覆蓋）。藍牙補償
+        // 為環境校準值、設定頁獨立調整，保留現行值不被快照回退。
+        repository.state.value.metronomeDefault?.let { default ->
+            val current = repository.state.value.metronomeSettings
+            val seeded = default.copy(bluetoothCompMs = current.bluetoothCompMs)
+            if (seeded != current) {
+                repository.update { it.copy(metronomeSettings = seeded) }
+            }
+        }
         // i18n 接線：初始化本地化服務並與 Repository 語言單向同步。
         L10n.init(appContext)
         L10n.updateLanguage(repository.state.value.language)
@@ -172,6 +184,16 @@ class AppGraph(
             val tierName = resolvedProfile?.profile?.hapticsTier?.name
             tierName?.let { runCatching { HapticTier.valueOf(it) }.getOrNull() }
                 ?: HapticTier.T2
+        }
+        // 震動總開關接線：初值同步寫入（防首拍競態），其後收集
+        // tunerSettings.hapticsOn 變化寫入同一 haptics 實例（播放器
+        // 與 VM 共用此實例，enabled 為 @Volatile，調度線程即時可見）。
+        haptics.enabled = repository.state.value.tunerSettings.hapticsOn
+        scope.launch {
+            repository.state
+                .map { it.tunerSettings.hapticsOn }
+                .distinctUntilChanged()
+                .collect { haptics.enabled = it }
         }
         val initialState = repository.state.value
         metronomePlayer = AudioMetronomePlayer(
@@ -293,6 +315,7 @@ class AppGraph(
             justTonicPc = s.justTonicPc,
             toleranceCents = s.toleranceCents,
         )
+        viewModel.transposition = instrumentsStore.effectiveRange.transposition
         viewModel.setDisplayMode(state.tunerDisplayMode.toFeatureDisplayMode())
         currentTunerSource = source
         currentTunerViewModel = viewModel
@@ -339,6 +362,7 @@ class AppGraph(
     private fun applyInstrumentRange() {
         val range = instrumentsStore.effectiveRange
         val tunerSettings = repository.state.value.tunerSettings
+        currentTunerViewModel?.transposition = range.transposition
         sharedEngine.engine.setInstrumentRange(
             instrumentMinFrequencyHz = range.minFrequency,
             instrumentMaxFrequencyHz = range.maxFrequency,

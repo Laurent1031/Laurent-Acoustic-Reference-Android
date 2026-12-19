@@ -580,7 +580,23 @@
     <string name="txt_0576">确定要删除「%s」吗？此操作无法撤销。</string>
     <string name="txt_0577">至少保留一个收藏</string>
     <string name="txt_0578">音高轨迹，点按定格</string>
-    <!-- 2026-12-19 audio-focus interruption fix, hand-added pending dictionary sync -->
-    <string name="txt_0579">音频被其他应用占用，已暂停，恢复后将自动继续</string>
-    <string name="txt_0580">音频焦点已丢失，播放已停止</string>
+    <string name="txt_0579">悬浮窗调音</string>
+    <string name="txt_0580">运行中 · 在其他应用上方显示音高与音分，可拖动</string>
+    <string name="txt_0581">开启时将引导授予「显示在其他应用上方」权限</string>
+    <string name="txt_0582">在其他应用上方显示音高与音分，可拖动</string>
+    <string name="txt_0583">播放通知</string>
+    <string name="txt_0584">节拍器与 Drone 背景播放时显示控制通知</string>
+    <string name="txt_0585">未授权时背景播放通知仅出现在系统前台服务入口</string>
+    <string name="txt_0586">允许通知</string>
+    <string name="txt_0587">动态取色 · Material You</string>
+    <string name="txt_0588">跟随壁纸生成界面色彩；关闭后使用品牌蓝。准音等判读信号色不受影响</string>
+    <string name="txt_0589">备份导出失败，请重新选择保存位置</string>
+    <string name="txt_0590">正在其他应用上方显示音高</string>
+    <string name="txt_0591">正在播放</string>
+    <string name="txt_0592">播放</string>
+    <string name="txt_0593">全部停止</string>
+    <string name="txt_0594">乐器库</string>
+    <string name="txt_0595">音频被其他应用占用，已暂停，恢复后将自动继续</string>
+    <string name="txt_0596">备份包含全部设置（含调音触觉）；系统权限不随备份迁移</string>
+    <string name="txt_0597">应用在前台时保持屏幕常亮，无需手动设置</string>
 </resources>

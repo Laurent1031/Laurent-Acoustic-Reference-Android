@@ -245,7 +245,7 @@ private fun NeedleArmLayer(
                 drawLine(
                     color = tailColor,
                     start = Offset(cx, cy),
-                    end = Offset(cx, cy + (GaugeGeometry.R * 0.16).toFloat()),
+                    end = Offset(cx, cy + (GaugeGeometry.R * 0.09).toFloat()),
                     strokeWidth = 2.4f,
                     alpha = 0.45f,
                 )

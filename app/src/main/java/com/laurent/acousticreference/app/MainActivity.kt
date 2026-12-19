@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,6 +65,8 @@ import com.laurent.acousticreference.feature.tuner.TunerScreen
 import com.laurent.acousticreference.platform.entry.RouteEntry
 import com.laurent.acousticreference.service.ServiceGraph
 import com.laurent.acousticreference.data.AppState
+import com.laurent.acousticreference.ui.components.GlassStrength
+import com.laurent.acousticreference.ui.components.LocalGlassStrength
 import com.laurent.acousticreference.ui.layout.AppWindowLayout
 import com.laurent.acousticreference.ui.layout.rememberAppWindowLayout
 import com.laurent.acousticreference.ui.theme.AcousticReferenceTheme
@@ -238,9 +241,16 @@ private fun AcousticShell(
         val navItems = listOf(
             Triple(Routes.TUNER, TunerIcon, L10n.t("调音")),
             Triple(Routes.METRONOME, MetronomeIcon, L10n.t("节拍器")),
-            Triple(Routes.INSTRUMENTS, LibraryIcon, "樂器庫"),
+            Triple(Routes.INSTRUMENTS, LibraryIcon, L10n.t("乐器库")),
             Triple(Routes.SETTINGS, SettingsIcon, L10n.t("设置")),
         )
+        // 玻璃不透明度接線：state.glassOpacity 經 LocalGlassStrength
+        // 供 LaurentGlassSurface 缺省強度（顯式傳 strength 處不受影響）。
+        CompositionLocalProvider(
+            LocalGlassStrength provides GlassStrength(
+                AppState.clampGlass(appState.glassOpacity),
+            ),
+        ) {
         TunerBackground(modifier = Modifier.fillMaxSize()) {
             Row(modifier = Modifier.fillMaxSize()) {
                 if (windowLayout.isLargeScreen) {
@@ -296,6 +306,7 @@ private fun AcousticShell(
                             InstrumentLibraryScreen(
                                 viewModel = graph.instrumentLibraryViewModel,
                                 windowLayout = windowLayout,
+                                onSelected = { navController.navigateTopLevel(Routes.TUNER) },
                             )
                         }
                         composable(Routes.SETTINGS) {
@@ -308,6 +319,7 @@ private fun AcousticShell(
                     }
                 }
             }
+        }
         }
     }
 }

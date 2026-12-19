@@ -163,7 +163,20 @@ class SettingsRepository(
         snapshot = applyLoadMigrations(snapshot)
         // 冷啟動首頁恆為調音器（Laurent 定版，iOS 返修批 15 同式）：
         // 覆蓋模式記憶在啟動落點上的效果；會話內切換不受影響。
-        snapshot = snapshot.copy(appMode = AppMode.TUNER)
+        // 主樂器冷啟動載入：selected 收斂為 primary（「啟動時自動
+        // 載入的首選樂器」）；primary 不可解析（目錄降級）時保留
+        // 原 selected，不把未知 id 種進選中態。
+        val primaryKnown = snapshot.customInstruments.any {
+            it.id == snapshot.primaryInstrumentId
+        } || instruments.builtin(snapshot.primaryInstrumentId) != null
+        snapshot = snapshot.copy(
+            appMode = AppMode.TUNER,
+            selectedInstrumentId = if (primaryKnown) {
+                snapshot.primaryInstrumentId
+            } else {
+                snapshot.selectedInstrumentId
+            },
+        )
         return snapshot
     }
 

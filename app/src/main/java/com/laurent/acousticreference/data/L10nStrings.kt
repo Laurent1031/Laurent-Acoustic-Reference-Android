@@ -5,7 +5,7 @@ import com.laurent.acousticreference.R
 /**
  * 自動生成，請勿手改：zh-CN 源串 → 字串資源 id 對照表。
  * 來源：iOS 版 Resources/localization.json（母本字典＋supplement＋prefixes），
- * 與 res/values (locale)/strings_i18n.xml 同批生成（tools/gen_i18n.py）。
+ * 與各 locale 的 strings_i18n.xml 同批生成（tools/gen_i18n.py）。
  */
 object L10nStrings {
     val RES_ID: Map<String, Int> = mapOf(
@@ -588,6 +588,25 @@ object L10nStrings {
         "确定要删除「%s」吗？此操作无法撤销。" to R.string.txt_0576,
         "至少保留一个收藏" to R.string.txt_0577,
         "音高轨迹，点按定格" to R.string.txt_0578,
+        "悬浮窗调音" to R.string.txt_0579,
+        "运行中 · 在其他应用上方显示音高与音分，可拖动" to R.string.txt_0580,
+        "开启时将引导授予「显示在其他应用上方」权限" to R.string.txt_0581,
+        "在其他应用上方显示音高与音分，可拖动" to R.string.txt_0582,
+        "播放通知" to R.string.txt_0583,
+        "节拍器与 Drone 背景播放时显示控制通知" to R.string.txt_0584,
+        "未授权时背景播放通知仅出现在系统前台服务入口" to R.string.txt_0585,
+        "允许通知" to R.string.txt_0586,
+        "动态取色 · Material You" to R.string.txt_0587,
+        "跟随壁纸生成界面色彩；关闭后使用品牌蓝。准音等判读信号色不受影响" to R.string.txt_0588,
+        "备份导出失败，请重新选择保存位置" to R.string.txt_0589,
+        "正在其他应用上方显示音高" to R.string.txt_0590,
+        "正在播放" to R.string.txt_0591,
+        "播放" to R.string.txt_0592,
+        "全部停止" to R.string.txt_0593,
+        "乐器库" to R.string.txt_0594,
+        "音频被其他应用占用，已暂停，恢复后将自动继续" to R.string.txt_0595,
+        "备份包含全部设置（含调音触觉）；系统权限不随备份迁移" to R.string.txt_0596,
+        "应用在前台时保持屏幕常亮，无需手动设置" to R.string.txt_0597,
         "中音薩克斯" to R.string.txt_0116,
         "高音薩克斯" to R.string.txt_0117,
         "次中音薩克斯" to R.string.txt_0118,
@@ -622,8 +641,5 @@ object L10nStrings {
         "民族樂團" to R.string.txt_0114,
         "現代樂隊" to R.string.txt_0115,
         "自訂" to R.string.txt_0010,
-        // 2026-12-19 焦點中斷修復手補（待母本字典同步後由 gen_i18n.py 收編）
-        "音频被其他应用占用，已暂停，恢复后将自动继续" to R.string.txt_0579,
-        "音频焦点已丢失，播放已停止" to R.string.txt_0580,
     )
 }

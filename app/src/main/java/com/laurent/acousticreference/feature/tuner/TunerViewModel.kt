@@ -72,6 +72,9 @@ class TunerViewModel(
 
     val tolerance: Double get() = toleranceCents
 
+    /** 選中樂器移調（記譜 midi = 實音 midi − transposition），AppGraph 推送。 */
+    @Volatile var transposition: Int = 0
+
     private var micStartedAtSeconds: Double? = null
     private var sawSignal: Boolean = false
     /** 無訊號計時（開麥後 1.6 s 未見訊號自報；不依賴幀到達）。 */
@@ -208,12 +211,12 @@ class TunerViewModel(
             noteText = if (hasSignal) PitchMath.noteNames[mod12(targetMidi!!)] else current.noteText,
             octaveText = if (hasSignal) PitchMath.octave(targetMidi!!).toString() else current.octaveText,
             solfegeText = if (hasSignal) {
-                "本调 " + PitchMath.solfegeNames[mod12(targetMidi!!)]
+                "本调 " + PitchMath.solfegeNames[mod12(targetMidi!! - transposition)]
             } else {
                 current.solfegeText
             },
             // 記譜／實音：樂器移調屬樂器層（階段 4）；本階段無移調樂器，兩格同值（見產出說明）。
-            writtenText = if (hasSignal) PitchMath.noteName(targetMidi!!) else current.writtenText,
+            writtenText = if (hasSignal) PitchMath.noteName(targetMidi!! - transposition) else current.writtenText,
             concertText = if (hasSignal) PitchMath.noteName(targetMidi!!) else current.concertText,
             centsText = when {
                 hasSignal -> formatCents(reading.cents)

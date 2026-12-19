@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -66,6 +67,14 @@ val LocalGlassBackdrop = staticCompositionLocalOf<GlassBackdropSources?> { null 
 val LocalGlassTier = staticCompositionLocalOf { GlassTier.G0 }
 
 /**
+ * 玻璃強度（設定 glassOpacity 的消費口）：殼層以
+ * CompositionLocalProvider 提供 GlassStrength(state.glassOpacity)，
+ * [LaurentGlassSurface] 缺省取此值；無 Provider 時退 Default(50)。
+ * 用 compositionLocalOf（非 static）：滑桿提交後只重組讀值處。
+ */
+val LocalGlassStrength = compositionLocalOf { GlassStrength.Default }
+
+/**
  * 玻璃背板 Host：包住整個頁面——背景層在此被標記為採樣源
  * （G2: layerBackdrop 錄製；G1: hazeSource 採樣），同 Host 內的
  * [LaurentGlassSurface] 才能取到背後畫面。沒有背板就沒有玻璃
@@ -119,7 +128,7 @@ fun LaurentGlassSurface(
     shape: Shape,
     modifier: Modifier = Modifier,
     tier: GlassTier = LocalGlassTier.current,
-    strength: GlassStrength = GlassStrength.Default,
+    strength: GlassStrength = LocalGlassStrength.current,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val palette = LocalTunerPalette.current

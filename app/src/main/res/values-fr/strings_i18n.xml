@@ -544,4 +544,23 @@
     <string name="txt_0576">Supprimer « %s » ? Cette action est irréversible.</string>
     <string name="txt_0577">Conservez au moins un favori</string>
     <string name="txt_0578">Trace de hauteur, touchez pour figer</string>
+    <string name="txt_0579">Accordeur flottant</string>
+    <string name="txt_0580">En cours · Affiche la hauteur et les cents par-dessus les autres applis ; déplaçable</string>
+    <string name="txt_0581">L\'activation vous guidera pour accorder l\'autorisation « Afficher par-dessus les autres applis »</string>
+    <string name="txt_0582">Affiche la hauteur et les cents par-dessus les autres applis ; déplaçable</string>
+    <string name="txt_0583">Notifications de lecture</string>
+    <string name="txt_0584">Afficher les commandes quand le métronome et le Drone jouent en arrière-plan</string>
+    <string name="txt_0585">Sans autorisation, la lecture en arrière-plan n\'apparaît que dans l\'entrée du service au premier plan du système</string>
+    <string name="txt_0586">Autoriser les notifications</string>
+    <string name="txt_0587">Couleur dynamique · Material You</string>
+    <string name="txt_0588">Génère les couleurs de l\'interface à partir du fond d\'écran ; désactivé, le bleu de la marque est utilisé. Les couleurs de signal, comme l\'indication d\'accord juste, ne sont pas affectées</string>
+    <string name="txt_0589">Échec de l\'export de la sauvegarde. Veuillez choisir à nouveau l\'emplacement d\'enregistrement</string>
+    <string name="txt_0590">Affichage de la hauteur par-dessus les autres applis</string>
+    <string name="txt_0591">Lecture en cours</string>
+    <string name="txt_0592">Lire</string>
+    <string name="txt_0593">Tout arrêter</string>
+    <string name="txt_0594">Instruments</string>
+    <string name="txt_0595">L\'audio est utilisé par une autre appli. La lecture est en pause et reprendra automatiquement</string>
+    <string name="txt_0596">La sauvegarde inclut tous les réglages (y compris le retour haptique d\'accordage) ; les autorisations système ne sont pas transférées avec la sauvegarde</string>
+    <string name="txt_0597">Garde l\'écran allumé tant que l\'appli est au premier plan ; aucun réglage manuel requis</string>
 </resources>
