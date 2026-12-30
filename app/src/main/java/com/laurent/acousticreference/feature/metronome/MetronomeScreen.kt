@@ -38,7 +38,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -344,7 +344,6 @@ enum class MetroPanel { SIGNATURE, SUBDIVISION, TIMBRE, PRESET, RAMP }
 private fun HintRow(viewModel: MetronomeViewModel, state: MetronomeUiState, compact: Boolean) {
     val palette = LocalTunerPalette.current
     val isCountIn = state.displayIsCountIn && state.isPlaying
-    // 觸控目標 ≥48dp（此前高 20/26dp）：文字垂直置中於 48dp 命中區。
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -559,7 +558,7 @@ private fun BeatDotCell(
                 Text(
                     "${pillar + 1}",
                     fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                    color = if (lvl == 3) MaterialTheme.colorScheme.onPrimary
+                    color = if (lvl == 3) { if (palette.isDark) Color.Black else Color.White }
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -822,7 +821,8 @@ private fun BpmFaderView(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val dial by viewModel.dial.collectAsStateWithLifecycle()
     val accent = LocalTunerPalette.current.accent
-    val railH = maxOf(36.dp, railHeight - 36.dp)
+    val labelH = with(androidx.compose.ui.platform.LocalDensity.current) { 16.sp.toDp() }
+    val railH = maxOf(36.dp, railHeight - labelH * 2 - 8.dp)
     val fillH = maxOf(14.dp, railH * dial.faderRatio.toFloat())
 
     var faderStartBpm by remember { mutableStateOf<Double?>(null) }
@@ -840,7 +840,7 @@ private fun BpmFaderView(
             fontSize = 11.sp, fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
-            modifier = Modifier.height(16.dp).fillMaxWidth(),
+            lineHeight = 14.sp, modifier = Modifier.height(labelH).fillMaxWidth(),
         )
         Box(
             modifier = Modifier
@@ -921,7 +921,7 @@ private fun BpmFaderView(
             Text(
                 "♩",
                 fontSize = 20.sp, fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (fillH > 34.dp) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 10.dp),
@@ -932,7 +932,7 @@ private fun BpmFaderView(
             fontSize = 11.sp, fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
-            modifier = Modifier.height(16.dp).fillMaxWidth(),
+            lineHeight = 14.sp, modifier = Modifier.height(labelH).fillMaxWidth(),
         )
     }
     @Suppress("UNUSED_EXPRESSION") faderSnapped
@@ -1190,7 +1190,7 @@ private fun WideMenuRow(
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Spacer(Modifier.width(6.dp))
             Icon(
-                Icons.Filled.KeyboardArrowRight, contentDescription = null,
+                Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
                 modifier = Modifier.size(18.dp),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1222,7 +1222,7 @@ private fun StartButton(viewModel: MetronomeViewModel, state: MetronomeUiState, 
                     modifier = Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(state.rampState.progress.toFloat())
-                        .background(onAccent.copy(alpha = 0.22f)),
+                        .background(onAccent.copy(alpha = 0.12f)),
                 )
             }
             Row(Modifier.align(Alignment.Center).padding(horizontal = 12.dp),
@@ -1234,7 +1234,7 @@ private fun StartButton(viewModel: MetronomeViewModel, state: MetronomeUiState, 
                     Icon(Icons.Filled.PlayArrow, null, Modifier.size(22.dp), tint = onAccent)
                 }
                 Text(
-                    if (state.isPlaying) L10n.t("停止节拍器 · STOP") else L10n.t("启动节拍器 · START"),
+                    if (state.isPlaying) L10n.t("停止节拍器") else L10n.t("启动节拍器"),
                     fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = onAccent,
                     maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )

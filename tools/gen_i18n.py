@@ -17,8 +17,10 @@
 import json, re, sys
 from pathlib import Path
 
-SRC = Path.home() / "workspace/laurent-acoustic-reference-ios/AcousticReference/Resources/localization.json"
-APP = Path.home() / "workspace/laurent-acoustic-reference-android/app/src/main"
+# Pass the iOS localization file explicitly when the two checkouts are not siblings.
+ROOT = Path(__file__).resolve().parents[1]
+SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT.parent / "Laurent-Acoustic-Reference-iOS/AcousticReference/Resources/localization.json"
+APP = ROOT / "app/src/main"
 LANGS = ["zh-TW", "zh-CN", "en", "ja", "ko", "de", "fr", "ru"]
 QUAL = {"zh-TW": "values-zh-rTW", "zh-CN": "values-zh-rCN", "en": "values-en",
         "ja": "values-ja", "ko": "values-ko", "de": "values-de", "fr": "values-fr", "ru": "values-ru"}
@@ -204,7 +206,9 @@ for lang in LANGS:
                 v = k  # 預設語言缺譯回源串（比照 iOS 查表末端回源串）
             else:
                 continue  # 其餘語言缺譯不寫，Android 回退 values/ 預設（zh-TW）
-        lines.append(f'    <string name="{res_name(i)}">{esc(v)}</string>\n')
+        # L10n.t loads the raw template and formats it using the selected locale.
+        marker = ' formatted="false"' if v.count("%") > 1 else ''
+        lines.append(f'    <string name="{res_name(i)}"{marker}>{esc(v)}</string>\n')
     lines.append("</resources>\n")
     (folder / "strings_i18n.xml").write_text("".join(lines), encoding="utf-8")
 

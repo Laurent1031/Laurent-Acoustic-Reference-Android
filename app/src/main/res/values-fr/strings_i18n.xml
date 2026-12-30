@@ -30,8 +30,8 @@
     <string name="txt_0051">Quitter le plein écran</string>
     <string name="txt_0052">Interface standard : portrait recommandé</string>
     <string name="txt_0053">Le paysage est réservé au mode immersif</string>
-    <string name="txt_0054">Démarrer le métronome · START</string>
-    <string name="txt_0055">Arrêter le métronome · STOP</string>
+    <string name="txt_0054">Démarrer le métronome</string>
+    <string name="txt_0055">Arrêter le métronome</string>
     <string name="txt_0056">TAP Tempo</string>
     <string name="txt_0057">Mesure</string>
     <string name="txt_0058">Subdivision</string>
@@ -39,7 +39,7 @@
     <string name="txt_0060">Temps moyen</string>
     <string name="txt_0061">Temps faible</string>
     <string name="txt_0062">Muet</string>
-    <string name="txt_0063">Touchez une barre : Fort / Moyen / Faible / Muet</string>
+    <string name="txt_0063">Touchez un temps pour changer son accent</string>
     <string name="txt_0064">Largo 56</string>
     <string name="txt_0065">Adagio 66</string>
     <string name="txt_0066">Andante 76</string>
@@ -296,7 +296,7 @@
     <string name="txt_0317">toutes les</string>
     <string name="txt_0318">mesures</string>
     <string name="txt_0319">Rampe</string>
-    <string name="txt_0320">音高轨迹 · PITCH TRACE</string>
+    <string name="txt_0320">COURBE DE HAUTEUR</string>
     <string name="txt_0321">Choisir</string>
     <string name="txt_0322">Retour sonore</string>
     <string name="txt_0323">Sons légers de confirmation pour les actions réussies et les sélections (sans effet sur le métronome ni les sons de référence)</string>
@@ -407,8 +407,8 @@
     <string name="txt_0437">Les accents actuels incluent des réglages manuels et diffèrent du groupe. Appliquer un groupe réécrit les accents.</string>
     <string name="txt_0438">BPM cible</string>
     <string name="txt_0439">OK</string>
-    <string name="txt_0440">Mesure %d · Temps %d/%d</string>
-    <string name="txt_0441">Groupe %d · %d temps</string>
+    <string name="txt_0440" formatted="false">Mesure %d · Temps %d/%d</string>
+    <string name="txt_0441" formatted="false">Groupe %d · %d temps</string>
     <string name="txt_0442">Réglages système</string>
     <string name="txt_0443">Groupe personnalisé</string>
     <string name="txt_0444">Rampe personnalisée</string>
@@ -430,7 +430,7 @@
     <string name="txt_0460">Temps pointé (♩.)</string>
     <string name="txt_0461">Mesures silencieuses</string>
     <string name="txt_0462">Cents</string>
-    <string name="txt_0463">Pré-compte · Temps %d/%d (%d BPM)</string>
+    <string name="txt_0463" formatted="false">Pré-compte · Temps %d/%d (%d BPM)</string>
     <string name="txt_0464">Le décompte est hors cycle ; les pas de rampe incluent les mesures silencieuses. Les changements s\'appliquent en direct sans réinitialiser le cycle.</string>
     <string name="txt_0465">Groupes prédéfinis</string>
     <string name="txt_0466">Fréquence</string>
@@ -467,7 +467,7 @@
     <string name="txt_0497">Métronome arrêté par une interruption ; touchez Démarrer pour continuer</string>
     <string name="txt_0498">Écouteurs débranchés ; métronome mis en pause automatiquement</string>
     <string name="txt_0499">Échec de la reprise après interruption : état du moteur perdu, arrêté</string>
-    <string name="txt_0500">Format d\'entrée du micro non prêt (%d Hz / %d ch). Veuillez réessayer.</string>
+    <string name="txt_0500" formatted="false">Format d\'entrée du micro non prêt (%d Hz / %d ch). Veuillez réessayer.</string>
     <string name="txt_0501">La sauvegarde ne contient pas l\'image d\'arrière-plan (omise lors de l\'export d\'origine)</string>
     <string name="txt_0502">Valeur pitchMode non reconnue ; ignorée</string>
     <string name="txt_0503">Valeur damping non reconnue ; ignorée</string>
@@ -525,9 +525,9 @@
     <string name="txt_0557">Augmenter</string>
     <string name="txt_0558">Supprimer ce groupe</string>
     <string name="txt_0559">Appliquer le groupement</string>
-    <string name="txt_0560">En cours : %d → %d</string>
+    <string name="txt_0560" formatted="false">En cours : %d → %d</string>
     <string name="txt_0561">Groupe %d</string>
-    <string name="txt_0562">Total %d / %d</string>
+    <string name="txt_0562" formatted="false">Total %d / %d</string>
     <string name="txt_0563">Ajouter un instrument personnalisé</string>
     <string name="txt_0564">Rechercher un instrument</string>
     <string name="txt_0565">Retirer des favoris</string>

@@ -30,8 +30,8 @@
     <string name="txt_0051">전체 화면 종료</string>
     <string name="txt_0052">표준 화면은 세로 모드를 권장합니다</string>
     <string name="txt_0053">가로 모드는 몰입 튜닝 전용입니다</string>
-    <string name="txt_0054">메트로놈 시작 · START</string>
-    <string name="txt_0055">메트로놈 정지 · STOP</string>
+    <string name="txt_0054">메트로놈 시작</string>
+    <string name="txt_0055">메트로놈 정지</string>
     <string name="txt_0056">TAP 템포</string>
     <string name="txt_0057">박자</string>
     <string name="txt_0058">분할</string>
@@ -39,7 +39,7 @@
     <string name="txt_0060">중강박</string>
     <string name="txt_0061">약박</string>
     <string name="txt_0062">무음</string>
-    <string name="txt_0063">바를 탭하면 전환: 강박 / 중강박 / 약박 / 무음</string>
+    <string name="txt_0063">박자를 눌러 강세나 음소거를 변경하세요</string>
     <string name="txt_0064">라르고 56</string>
     <string name="txt_0065">아다지오 66</string>
     <string name="txt_0066">안단테 76</string>
@@ -296,7 +296,7 @@
     <string name="txt_0317">마다</string>
     <string name="txt_0318">마디</string>
     <string name="txt_0319">램프</string>
-    <string name="txt_0320">音高轨迹 · PITCH TRACE</string>
+    <string name="txt_0320">음정 변화</string>
     <string name="txt_0321">선택</string>
     <string name="txt_0322">사운드 피드백</string>
     <string name="txt_0323">작업 성공 및 선택 시 재생되는 가벼운 확인음 (메트로놈과 기준음에는 영향 없음)</string>
@@ -408,8 +408,8 @@
     <string name="txt_0437">현재 강세에는 수동 조정이 포함되어 그룹과 완전히 일치하지 않습니다. 그룹을 적용하면 강세가 덮어씌워집니다.</string>
     <string name="txt_0438">목표 BPM</string>
     <string name="txt_0439">확인</string>
-    <string name="txt_0440">%d번째 마디 · %d/%d박</string>
-    <string name="txt_0441">%d번째 그룹 · %d박</string>
+    <string name="txt_0440" formatted="false">%d번째 마디 · %d/%d박</string>
+    <string name="txt_0441" formatted="false">%d번째 그룹 · %d박</string>
     <string name="txt_0442">시스템 설정</string>
     <string name="txt_0443">사용자 지정 그룹</string>
     <string name="txt_0444">사용자 지정 램프</string>
@@ -431,7 +431,7 @@
     <string name="txt_0460">점음표 박자 (♩.)</string>
     <string name="txt_0461">무음 마디</string>
     <string name="txt_0462">센트</string>
-    <string name="txt_0463">예비박 · %d/%d박 (%d BPM)</string>
+    <string name="txt_0463" formatted="false">예비박 · %d/%d박 (%d BPM)</string>
     <string name="txt_0464">카운트인은 반복에 포함되지 않으며, 램프 단계에는 무음 마디도 포함됩니다. 재생 중 변경은 즉시 적용되고 위치는 초기화되지 않습니다.</string>
     <string name="txt_0465">프리셋 그룹</string>
     <string name="txt_0466">주파수</string>
@@ -468,7 +468,7 @@
     <string name="txt_0497">메트로놈이 중단으로 멈췄습니다. 시작을 누르면 계속할 수 있습니다</string>
     <string name="txt_0498">이어폰이 분리되어 메트로놈이 자동으로 일시 정지되었습니다</string>
     <string name="txt_0499">중단 후 복구에 실패했습니다: 엔진 상태가 유실되어 정지했습니다</string>
-    <string name="txt_0500">마이크 입력 형식이 준비되지 않았습니다(%d Hz/%d ch). 다시 시도해 주세요</string>
+    <string name="txt_0500" formatted="false">마이크 입력 형식이 준비되지 않았습니다(%d Hz/%d ch). 다시 시도해 주세요</string>
     <string name="txt_0501">백업에 배경 이미지가 포함되어 있지 않습니다(원본 내보내기 시 생략됨)</string>
     <string name="txt_0502">pitchMode 값을 인식할 수 없어 건너뛰었습니다</string>
     <string name="txt_0503">damping 값을 인식할 수 없어 건너뛰었습니다</string>
@@ -526,9 +526,9 @@
     <string name="txt_0557">늘리기</string>
     <string name="txt_0558">이 그룹 삭제</string>
     <string name="txt_0559">그룹 적용</string>
-    <string name="txt_0560">진행 중: %d → %d</string>
+    <string name="txt_0560" formatted="false">진행 중: %d → %d</string>
     <string name="txt_0561">%d번째 그룹</string>
-    <string name="txt_0562">합계 %d / %d</string>
+    <string name="txt_0562" formatted="false">합계 %d / %d</string>
     <string name="txt_0563">사용자 지정 악기 추가</string>
     <string name="txt_0564">악기 검색</string>
     <string name="txt_0565">즐겨찾기 해제</string>

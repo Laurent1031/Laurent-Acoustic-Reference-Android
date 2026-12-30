@@ -643,7 +643,7 @@ class MetronomeViewModel(
                 s.displayBar, s.displayBeat + 1, s.displayBeatsInBar,
             ) + suffix
         }
-        return L10n.t("点击拍柱切换：强拍 / 次强 / 弱拍 / 静音")
+        return L10n.t("轻点圆点切换重音或静音")
     }
 
     // MARK: - 拍點事件 → 脈衝（母本 strikePulse）

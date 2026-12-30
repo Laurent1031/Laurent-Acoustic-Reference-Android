@@ -37,8 +37,8 @@
     <string name="txt_0051">Exit Fullscreen</string>
     <string name="txt_0052">Portrait recommended for the standard interface</string>
     <string name="txt_0053">Landscape is reserved for Immersive Tuning mode</string>
-    <string name="txt_0054">Start Metronome · START</string>
-    <string name="txt_0055">Stop Metronome · STOP</string>
+    <string name="txt_0054">Start Metronome</string>
+    <string name="txt_0055">Stop Metronome</string>
     <string name="txt_0056">TAP Tempo</string>
     <string name="txt_0057">Time Sig.</string>
     <string name="txt_0058">Division</string>
@@ -46,7 +46,7 @@
     <string name="txt_0060">Secondary</string>
     <string name="txt_0061">Weak</string>
     <string name="txt_0062">Mute</string>
-    <string name="txt_0063">Tap a pillar to cycle: Accent / Secondary / Weak / Mute</string>
+    <string name="txt_0063">Tap a beat to change its accent or mute it</string>
     <string name="txt_0064">Largo 56</string>
     <string name="txt_0065">Adagio 66</string>
     <string name="txt_0066">Andante 76</string>
@@ -303,7 +303,7 @@
     <string name="txt_0317">Every</string>
     <string name="txt_0318"></string>
     <string name="txt_0319">Ramp</string>
-    <string name="txt_0320">音高轨迹 · PITCH TRACE</string>
+    <string name="txt_0320">PITCH TRACE</string>
     <string name="txt_0321">Select</string>
     <string name="txt_0322">Sound Feedback</string>
     <string name="txt_0323">Soft cues for successful actions and selections (does not affect the metronome or reference tones)</string>
@@ -423,8 +423,8 @@
     <string name="txt_0437">Current accents include manual edits and no longer match the grouping exactly. Applying a grouping rewrites the accents.</string>
     <string name="txt_0438">Target BPM</string>
     <string name="txt_0439">OK</string>
-    <string name="txt_0440">Bar %d · Beat %d/%d</string>
-    <string name="txt_0441">Group %d · %d beats</string>
+    <string name="txt_0440" formatted="false">Bar %d · Beat %d/%d</string>
+    <string name="txt_0441" formatted="false">Group %d · %d beats</string>
     <string name="txt_0442">System Settings</string>
     <string name="txt_0443">Custom Grouping</string>
     <string name="txt_0444">Custom Ramp</string>
@@ -446,7 +446,7 @@
     <string name="txt_0460">Dotted Beat (♩.)</string>
     <string name="txt_0461">Gap Click</string>
     <string name="txt_0462">Cents</string>
-    <string name="txt_0463">Count-in · Beat %d/%d (%d BPM)</string>
+    <string name="txt_0463" formatted="false">Count-in · Beat %d/%d (%d BPM)</string>
     <string name="txt_0464">Count-in is excluded from the cycle; ramp steps include silent bars. Changes apply live without resetting the cycle.</string>
     <string name="txt_0465">Preset Groupings</string>
     <string name="txt_0466">Frequency</string>
@@ -483,7 +483,7 @@
     <string name="txt_0497">Metronome stopped due to an interruption; tap Start to continue</string>
     <string name="txt_0498">Headphones unplugged; metronome paused automatically</string>
     <string name="txt_0499">Resume after interruption failed: engine state lost, stopped</string>
-    <string name="txt_0500">Microphone input format not ready (%d Hz / %d ch). Please try again.</string>
+    <string name="txt_0500" formatted="false">Microphone input format not ready (%d Hz / %d ch). Please try again.</string>
     <string name="txt_0501">The backup does not include the background image (omitted when the original was exported)</string>
     <string name="txt_0502">Unrecognized pitchMode value; skipped</string>
     <string name="txt_0503">Unrecognized damping value; skipped</string>
@@ -543,9 +543,9 @@
     <string name="txt_0557">Increase</string>
     <string name="txt_0558">Delete this group</string>
     <string name="txt_0559">Apply grouping</string>
-    <string name="txt_0560">In progress: %d → %d</string>
+    <string name="txt_0560" formatted="false">In progress: %d → %d</string>
     <string name="txt_0561">Group %d</string>
-    <string name="txt_0562">Total %d / %d</string>
+    <string name="txt_0562" formatted="false">Total %d / %d</string>
     <string name="txt_0563">Add custom instrument</string>
     <string name="txt_0564">Search instruments</string>
     <string name="txt_0565">Remove from favorites</string>

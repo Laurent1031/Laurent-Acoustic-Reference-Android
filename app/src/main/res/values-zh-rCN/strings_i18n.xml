@@ -55,8 +55,8 @@
     <string name="txt_0051">退出全屏</string>
     <string name="txt_0052">手机端标准界面请竖屏使用</string>
     <string name="txt_0053">横屏仅用于“沉浸式极简调音”模式</string>
-    <string name="txt_0054">启动节拍器 · START</string>
-    <string name="txt_0055">停止节拍器 · STOP</string>
+    <string name="txt_0054">启动节拍器</string>
+    <string name="txt_0055">停止节拍器</string>
     <string name="txt_0056">TAP 测速</string>
     <string name="txt_0057">拍号</string>
     <string name="txt_0058">细分</string>
@@ -64,7 +64,7 @@
     <string name="txt_0060">次强</string>
     <string name="txt_0061">弱拍</string>
     <string name="txt_0062">静音</string>
-    <string name="txt_0063">点击拍柱切换：强拍 / 次强 / 弱拍 / 静音</string>
+    <string name="txt_0063">轻点圆点切换重音或静音</string>
     <string name="txt_0064">慢板 56</string>
     <string name="txt_0065">柔板 66</string>
     <string name="txt_0066">行板 76</string>
@@ -441,8 +441,8 @@
     <string name="txt_0437">目前重音含手动调整（点按拍柱改过），与分组推导不完全一致；套用任一分组将重写重音。</string>
     <string name="txt_0438">目标 BPM</string>
     <string name="txt_0439">确定</string>
-    <string name="txt_0440">第 %d 小节 · 第 %d/%d 拍</string>
-    <string name="txt_0441">第 %d 组 · %d 拍</string>
+    <string name="txt_0440" formatted="false">第 %d 小节 · 第 %d/%d 拍</string>
+    <string name="txt_0441" formatted="false">第 %d 组 · %d 拍</string>
     <string name="txt_0442">系统设置</string>
     <string name="txt_0443">自定义分组</string>
     <string name="txt_0444">自定义渐速</string>
@@ -464,7 +464,7 @@
     <string name="txt_0460">附点计拍 (♩.)</string>
     <string name="txt_0461">静音小节</string>
     <string name="txt_0462">音分</string>
-    <string name="txt_0463">预备拍 · 第 %d/%d 拍 (%d BPM)</string>
+    <string name="txt_0463" formatted="false">预备拍 · 第 %d/%d 拍 (%d BPM)</string>
     <string name="txt_0464">预备拍不计入循环；渐速计步包含静音小节。播放中修改即时生效（循环位置不重置）。</string>
     <string name="txt_0465">预置分组</string>
     <string name="txt_0466">频率</string>
@@ -501,7 +501,7 @@
     <string name="txt_0497">节拍器因中断停止，点按开始可继续</string>
     <string name="txt_0498">耳机已拔出，节拍器已自动暂停</string>
     <string name="txt_0499">中断后恢复失败：引擎状态遗失，已停止</string>
-    <string name="txt_0500">麦克风输入格式未就绪（%d Hz／%d ch），请重试</string>
+    <string name="txt_0500" formatted="false">麦克风输入格式未就绪（%d Hz／%d ch），请重试</string>
     <string name="txt_0501">备份未包含背景图（母本导出时已省略）</string>
     <string name="txt_0502">pitchMode 值无法识别，已跳过</string>
     <string name="txt_0503">damping 值无法识别，已跳过</string>
@@ -561,9 +561,9 @@
     <string name="txt_0557">增加</string>
     <string name="txt_0558">删除该组</string>
     <string name="txt_0559">套用分组</string>
-    <string name="txt_0560">进行中：%d → %d</string>
+    <string name="txt_0560" formatted="false">进行中：%d → %d</string>
     <string name="txt_0561">第 %d 组</string>
-    <string name="txt_0562">合计 %d / %d</string>
+    <string name="txt_0562" formatted="false">合计 %d / %d</string>
     <string name="txt_0563">新增自订乐器</string>
     <string name="txt_0564">搜索乐器</string>
     <string name="txt_0565">取消收藏</string>

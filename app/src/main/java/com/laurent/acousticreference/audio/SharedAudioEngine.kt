@@ -97,6 +97,10 @@ class SharedAudioEngine(val engine: TunerAudioEngine) {
         listeners.addIfAbsent(listener)
     }
 
+    fun removeInterruptionListener(listener: AudioInterruptionListener) {
+        listeners.remove(listener)
+    }
+
     /** 使用者關閉永久丟失橫幅（僅清提示，不改任何播放狀態）。 */
     fun dismissInterruptionNotice() {
         if (_interruption.value == AudioInterruptionState.LostPermanent) {

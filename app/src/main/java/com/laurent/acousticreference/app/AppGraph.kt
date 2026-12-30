@@ -292,7 +292,8 @@ class AppGraph(
         val existing = currentTunerViewModel
         if (existing != null && currentTunerKey == key) return existing
 
-        currentTunerSource?.stop()
+        currentTunerViewModel?.dispose()
+        (currentTunerSource as? EnginePitchSource)?.dispose()
         val s = state.tunerSettings
         val featureTemperament = s.temperament.toFeatureTemperament()
         val source: PitchSource = if (useFakePitchSource) {
@@ -316,6 +317,7 @@ class AppGraph(
             toleranceCents = s.toleranceCents,
         )
         viewModel.transposition = instrumentsStore.effectiveRange.transposition
+        viewModel.instrumentName = instrumentsStore.selectedInstrument.name
         viewModel.setDisplayMode(state.tunerDisplayMode.toFeatureDisplayMode())
         currentTunerSource = source
         currentTunerViewModel = viewModel
@@ -363,6 +365,7 @@ class AppGraph(
         val range = instrumentsStore.effectiveRange
         val tunerSettings = repository.state.value.tunerSettings
         currentTunerViewModel?.transposition = range.transposition
+        currentTunerViewModel?.instrumentName = instrumentsStore.selectedInstrument.name
         sharedEngine.engine.setInstrumentRange(
             instrumentMinFrequencyHz = range.minFrequency,
             instrumentMaxFrequencyHz = range.maxFrequency,

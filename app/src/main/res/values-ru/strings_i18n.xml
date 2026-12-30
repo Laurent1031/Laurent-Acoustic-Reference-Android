@@ -30,8 +30,8 @@
     <string name="txt_0051">Выйти из полноэкранного режима</string>
     <string name="txt_0052">Для стандартного интерфейса рекомендуется вертикальная ориентация</string>
     <string name="txt_0053">Горизонтальная ориентация только для иммерсивного режима</string>
-    <string name="txt_0054">Запуск метронома · START</string>
-    <string name="txt_0055">Стоп метронома · STOP</string>
+    <string name="txt_0054">Запуск метронома</string>
+    <string name="txt_0055">Стоп метронома</string>
     <string name="txt_0056">TAP-темп</string>
     <string name="txt_0057">Размер</string>
     <string name="txt_0058">Подразделение</string>
@@ -39,7 +39,7 @@
     <string name="txt_0060">Средняя доля</string>
     <string name="txt_0061">Слабая доля</string>
     <string name="txt_0062">Без звука</string>
-    <string name="txt_0063">Нажимайте на столбик: Сильная / Средняя / Слабая / Без звука</string>
+    <string name="txt_0063">Нажмите на долю для смены акцента</string>
     <string name="txt_0064">Ларго 56</string>
     <string name="txt_0065">Адажио 66</string>
     <string name="txt_0066">Анданте 76</string>
@@ -296,7 +296,7 @@
     <string name="txt_0317">каждые</string>
     <string name="txt_0318">тактов</string>
     <string name="txt_0319">Рампа</string>
-    <string name="txt_0320">音高轨迹 · PITCH TRACE</string>
+    <string name="txt_0320">ВЫСОТА ЗВУКА</string>
     <string name="txt_0321">Выбрать</string>
     <string name="txt_0322">Звуковая обратная связь</string>
     <string name="txt_0323">Лёгкие звуковые подсказки при успешных действиях и выборе (не влияют на метроном и опорные тона)</string>
@@ -407,8 +407,8 @@
     <string name="txt_0437">Текущие акценты изменены вручную и не полностью совпадают с группой. Применение группы перезапишет акценты.</string>
     <string name="txt_0438">Целевой BPM</string>
     <string name="txt_0439">OK</string>
-    <string name="txt_0440">Такт %d · Доля %d/%d</string>
-    <string name="txt_0441">Группа %d · %d долей</string>
+    <string name="txt_0440" formatted="false">Такт %d · Доля %d/%d</string>
+    <string name="txt_0441" formatted="false">Группа %d · %d долей</string>
     <string name="txt_0442">Системные настройки</string>
     <string name="txt_0443">Своя группа</string>
     <string name="txt_0444">Своё изменение темпа</string>
@@ -430,7 +430,7 @@
     <string name="txt_0460">Пунктирный ритм (♩.)</string>
     <string name="txt_0461">Тихие такты</string>
     <string name="txt_0462">Центы</string>
-    <string name="txt_0463">Отсчёт · Доля %d/%d (%d BPM)</string>
+    <string name="txt_0463" formatted="false">Отсчёт · Доля %d/%d (%d BPM)</string>
     <string name="txt_0464">Вступительные доли не входят в цикл; шаги изменения темпа включают тихие такты. Изменения применяются сразу, без сброса цикла.</string>
     <string name="txt_0465">Готовые группы</string>
     <string name="txt_0466">Частота</string>
@@ -467,7 +467,7 @@
     <string name="txt_0497">Метроном остановлен из-за прерывания; нажмите «Старт», чтобы продолжить</string>
     <string name="txt_0498">Наушники отключены; метроном автоматически приостановлен</string>
     <string name="txt_0499">Не удалось возобновить после прерывания: состояние движка потеряно, остановлено</string>
-    <string name="txt_0500">Формат входа микрофона не готов (%d Гц / %d кан.). Повторите попытку.</string>
+    <string name="txt_0500" formatted="false">Формат входа микрофона не готов (%d Гц / %d кан.). Повторите попытку.</string>
     <string name="txt_0501">В резервной копии нет фонового изображения (пропущено при исходном экспорте)</string>
     <string name="txt_0502">Значение pitchMode не распознано; пропущено</string>
     <string name="txt_0503">Значение damping не распознано; пропущено</string>
@@ -525,9 +525,9 @@
     <string name="txt_0557">Увеличить</string>
     <string name="txt_0558">Удалить эту группу</string>
     <string name="txt_0559">Применить группировку</string>
-    <string name="txt_0560">Выполняется: %d → %d</string>
+    <string name="txt_0560" formatted="false">Выполняется: %d → %d</string>
     <string name="txt_0561">Группа %d</string>
-    <string name="txt_0562">Итого %d / %d</string>
+    <string name="txt_0562" formatted="false">Итого %d / %d</string>
     <string name="txt_0563">Добавить свой инструмент</string>
     <string name="txt_0564">Поиск инструментов</string>
     <string name="txt_0565">Убрать из избранного</string>

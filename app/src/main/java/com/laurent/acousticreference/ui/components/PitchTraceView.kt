@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -110,35 +112,36 @@ fun PitchTraceView(
                 drawIdleWave(idleTimeSeconds, tolerance, palette, linePath, fillPath, dashEffect)
             }
         }
-        Text(
-            text = L10n.t("音高轨迹 · PITCH TRACE"),
-            fontSize = 8.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = palette.textMuted,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(top = 5.dp, start = 9.dp),
-        )
-        Text(
-            text = badgeText,
-            fontSize = 8.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (frozen) Color.White else palette.textMuted,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 4.dp, end = 8.dp)
-                .background(
-                    color = if (frozen) {
-                        palette.accent.copy(alpha = 0.78f)
-                    } else if (palette.isDark) {
-                        Color.White.copy(alpha = 0.06f)
-                    } else {
-                        Color.Black.copy(alpha = 0.05f)
-                    },
-                    shape = RoundedCornerShape(percent = 50),
-                )
-                .padding(horizontal = 6.dp, vertical = 1.5.dp),
-        )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 5.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = L10n.t("音高轨迹 · PITCH TRACE"),
+                fontSize = 9.sp, lineHeight = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                fontWeight = FontWeight.Bold,
+                color = palette.textMuted,
+                modifier = Modifier.weight(1f).padding(end = 4.dp),
+            )
+            Text(
+                text = badgeText,
+                fontSize = 9.sp, lineHeight = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                fontWeight = FontWeight.Bold,
+                color = if (frozen) { if (palette.isDark) Color.Black else Color.White } else palette.textSecondary,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .background(
+                        color = if (frozen) {
+                            palette.accent
+                        } else if (palette.isDark) {
+                            Color.White.copy(alpha = 0.06f)
+                        } else {
+                            Color.Black.copy(alpha = 0.05f)
+                        },
+                        shape = RoundedCornerShape(percent = 50),
+                    )
+                    .padding(horizontal = 6.dp, vertical = 1.5.dp),
+            )
+        }
     }
 }
 

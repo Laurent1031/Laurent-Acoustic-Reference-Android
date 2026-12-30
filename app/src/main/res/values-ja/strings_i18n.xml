@@ -30,8 +30,8 @@
     <string name="txt_0051">全画面を終了</string>
     <string name="txt_0052">標準画面は縦向き推奨です</string>
     <string name="txt_0053">横向きは「没入チューニング」専用です</string>
-    <string name="txt_0054">メトロノーム開始 · START</string>
-    <string name="txt_0055">メトロノーム停止 · STOP</string>
+    <string name="txt_0054">メトロノーム開始</string>
+    <string name="txt_0055">メトロノーム停止</string>
     <string name="txt_0056">TAP テンポ</string>
     <string name="txt_0057">拍子</string>
     <string name="txt_0058">分割</string>
@@ -39,7 +39,7 @@
     <string name="txt_0060">中強拍</string>
     <string name="txt_0061">弱拍</string>
     <string name="txt_0062">ミュート</string>
-    <string name="txt_0063">バーをタップして切替：強拍 / 中強拍 / 弱拍 / ミュート</string>
+    <string name="txt_0063">拍をタップして強弱・ミュートを切り替え</string>
     <string name="txt_0064">ラルゴ 56</string>
     <string name="txt_0065">アダージョ 66</string>
     <string name="txt_0066">アンダンテ 76</string>
@@ -296,7 +296,7 @@
     <string name="txt_0317">ごと</string>
     <string name="txt_0318">小節</string>
     <string name="txt_0319">ランプ</string>
-    <string name="txt_0320">音高轨迹 · PITCH TRACE</string>
+    <string name="txt_0320">ピッチ推移</string>
     <string name="txt_0321">選択</string>
     <string name="txt_0322">サウンドフィードバック</string>
     <string name="txt_0323">操作の成功や選択の際に鳴る小さな確認音（メトロノームや基準音には影響しません）</string>
@@ -414,8 +414,8 @@
     <string name="txt_0437">現在のアクセントには手動調整が含まれ、グループと完全には一致しません。グループを適用するとアクセントが上書きされます。</string>
     <string name="txt_0438">目標 BPM</string>
     <string name="txt_0439">OK</string>
-    <string name="txt_0440">第%d小節 · 第%d/%d拍</string>
-    <string name="txt_0441">第%dグループ · %d拍</string>
+    <string name="txt_0440" formatted="false">第%d小節 · 第%d/%d拍</string>
+    <string name="txt_0441" formatted="false">第%dグループ · %d拍</string>
     <string name="txt_0442">システム設定</string>
     <string name="txt_0443">カスタムグループ</string>
     <string name="txt_0444">カスタムテンポ変化</string>
@@ -437,7 +437,7 @@
     <string name="txt_0460">付点拍 (♩.)</string>
     <string name="txt_0461">無音小節</string>
     <string name="txt_0462">セント</string>
-    <string name="txt_0463">予備拍 · 第%d/%d拍（%d BPM）</string>
+    <string name="txt_0463" formatted="false">予備拍 · 第%d/%d拍（%d BPM）</string>
     <string name="txt_0464">カウントインはサイクルに含みません。テンポ変化のステップには無音小節も含まれます。再生中の変更は即時反映され、位置はリセットされません。</string>
     <string name="txt_0465">プリセットグループ</string>
     <string name="txt_0466">周波数</string>
@@ -474,7 +474,7 @@
     <string name="txt_0497">メトロノームが中断により停止しました。開始をタップすると再開できます</string>
     <string name="txt_0498">イヤホンが抜かれたため、メトロノームを自動で一時停止しました</string>
     <string name="txt_0499">中断後の再開に失敗しました：エンジンの状態が失われたため停止しました</string>
-    <string name="txt_0500">マイク入力形式の準備ができていません（%d Hz／%d ch）。もう一度お試しください</string>
+    <string name="txt_0500" formatted="false">マイク入力形式の準備ができていません（%d Hz／%d ch）。もう一度お試しください</string>
     <string name="txt_0501">バックアップに背景画像が含まれていません（元の書き出し時に省略されました）</string>
     <string name="txt_0502">pitchMode の値を認識できなかったため、スキップしました</string>
     <string name="txt_0503">damping の値を認識できなかったため、スキップしました</string>
@@ -532,9 +532,9 @@
     <string name="txt_0557">増やす</string>
     <string name="txt_0558">このグループを削除</string>
     <string name="txt_0559">グルーピングを適用</string>
-    <string name="txt_0560">実行中：%d → %d</string>
+    <string name="txt_0560" formatted="false">実行中：%d → %d</string>
     <string name="txt_0561">グループ %d</string>
-    <string name="txt_0562">合計 %d / %d</string>
+    <string name="txt_0562" formatted="false">合計 %d / %d</string>
     <string name="txt_0563">カスタム楽器を追加</string>
     <string name="txt_0564">楽器を検索</string>
     <string name="txt_0565">お気に入りから削除</string>

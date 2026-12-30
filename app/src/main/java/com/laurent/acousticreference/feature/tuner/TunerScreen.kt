@@ -2,6 +2,7 @@ package com.laurent.acousticreference.feature.tuner
 
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
@@ -64,7 +65,7 @@ import kotlinx.coroutines.flow.map
 
 /**
  * 調音主頁（階段 2 範圍）：品牌行＋主顯示（錶盤／頻閃）＋音名行
- * ＋狀態提示槽＋數據卡（四格讀數＋音高軌跡）＋麥克風鈕。
+ * ＋狀態提示槽＋數據卡（三格讀數＋音高軌跡）＋麥克風鈕。
  * 樂器行／收藏列／目標列／Drone 膠囊屬階段 4／5 的列，不在本
  * 頁本階段範圍（版面預算註記見產出說明）。
  *
@@ -230,7 +231,7 @@ private fun PortraitTunerLayout(
                     verticalArrangement = Arrangement.spacedBy(space),
                 ) {
                     DisplayArea(viewModel, palette, availHeightDp, performanceMode,
-                        capFractionOverride = if (compact) 0.32f else 0.39f)
+                        capFractionOverride = if (availHeightDp < 570f) 0.28f else if (compact) 0.32f else 0.39f)
                     NoteRow(viewModel, palette, noteSize, noteSize * 0.46f)
                     StatusHint(viewModel, palette)
                 }
@@ -353,22 +354,20 @@ private fun TabletopTunerLayout(
 
 /**
  * 品牌行：LAURENT 品牌（恆高、不被壓）＋顯示模式分段。
- * 窄寬（<320dp，自由視窗／窄分屏）改上下堆疊：品牌兩行
+ * 窄寬或大字模式改上下堆疊：品牌兩行
  * maxLines=1＋softWrap=false 永不省略或擠壓，分段落到下一行
- * 靠右；常規寬度維持單行左右佈局不變。
+ * 置中；常規寬度維持單行左右佈局不變。
  */
 @Composable
 private fun BrandRow(viewModel: TunerViewModel, palette: TunerPalette) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        if (maxWidth < 340.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.18f) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+        val compact = maxWidth < 320.dp
+        if (maxWidth < 278.dp || scale > (if (compact) 1.0f else 1.12f)) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 BrandText(palette = palette)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    DisplayModeToggle(viewModel = viewModel)
-                }
+                DisplayModeToggle(viewModel = viewModel)
             }
         } else {
             Row(
@@ -377,20 +376,20 @@ private fun BrandRow(viewModel: TunerViewModel, palette: TunerPalette) {
                     .heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.weight(1f)) { BrandText(palette = palette) }
-                DisplayModeToggle(viewModel = viewModel)
+                Box(Modifier.weight(1f)) { BrandText(palette = palette, compact = compact) }
+                DisplayModeToggle(viewModel, Modifier.widthIn(max = this@BoxWithConstraints.maxWidth * 0.55f))
             }
         }
     }
 }
 
 @Composable
-private fun BrandText(palette: TunerPalette) {
+private fun BrandText(palette: TunerPalette, compact: Boolean = false) {
     Column {
         Text(
             text = "LAURENT",
             style = MaterialTheme.typography.titleMedium.copy(
-                fontSize = 19.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                fontSize = if (compact) 16.sp else 19.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 2.sp,
             ),
@@ -400,7 +399,7 @@ private fun BrandText(palette: TunerPalette) {
         )
         Text(
             text = "ACOUSTIC REFERENCE",
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 1.sp),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = if (compact) 7.5.sp else 9.sp, letterSpacing = 1.sp),
             color = palette.textMuted,
             maxLines = 1,
             softWrap = false,
@@ -523,10 +522,10 @@ private fun DisplayArea(
 /** 顯示模式分段：Material 3 Segmented Button（規格 §3.1 定版對應物），順序［指針｜頻閃］。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DisplayModeToggle(viewModel: TunerViewModel) {
+private fun DisplayModeToggle(viewModel: TunerViewModel, modifier: Modifier = Modifier) {
     val displayMode by rememberSlice(viewModel) { it.displayMode }
     val modes = TunerDisplayMode.entries
-    SingleChoiceSegmentedButtonRow {
+    SingleChoiceSegmentedButtonRow(modifier = modifier) {
         modes.forEachIndexed { index, mode ->
             SegmentedButton(
                 selected = displayMode == mode,
@@ -537,7 +536,9 @@ private fun DisplayModeToggle(viewModel: TunerViewModel) {
                 label = {
                     Text(
                         text = if (mode == TunerDisplayMode.Needle) L10n.t("指针") else L10n.t("频闪"),
-                        fontSize = 12.sp,
+                        maxLines = 1, softWrap = false,
+                        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 12.sp),
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
             )
@@ -550,7 +551,7 @@ private fun localizedSolfege(source: String): String =
     if (source == "本调 --") {
         L10n.t(source)
     } else {
-        L10n.t("本调 ") + source.removePrefix("本调 ")
+        L10n.t("本调 ").trimEnd() + " " + source.removePrefix("本调 ")
     }
 
 /** 音名行：大字音名＋八度（基線對齊）＋唱名籤（玻璃膠囊）。 */
@@ -598,6 +599,7 @@ private fun NoteRow(
                 fontSize = (noteSize * 0.47f).sp, fontWeight = FontWeight.SemiBold,
                 fontFeatureSettings = "tnum"),
                 color = if (slice.isInTune) palette.okText else palette.textPrimary,
+                autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = (noteSize * 0.47f).sp),
                 maxLines = 1, softWrap = false)
             Text(localizedSolfege(if (slice.hasNote) slice.solfegeText else "本调 --"),
                 fontSize = 13.sp, color = palette.textSecondary, maxLines = 1)
@@ -608,19 +610,21 @@ private fun NoteRow(
 @Composable
 private fun StatusHint(viewModel: TunerViewModel, palette: TunerPalette) {
     val noSignal by rememberSlice(viewModel) { it.noSignal }
+    val instrument by rememberSlice(viewModel) { it.instrumentName }
     val calibration = remember(viewModel) {
         String.format(java.util.Locale.US, "A4  %.1f Hz     ·     ±%.1f ¢",
             viewModel.referenceHz, viewModel.tolerance)
     }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Text(if (noSignal) L10n.t("未收到讯号 · 检查麦克风") else calibration,
+        val caption = if (instrument.isBlank()) calibration else L10n.t(instrument) + "   ·   " + calibration
+        Text(if (noSignal) L10n.t("未收到讯号 · 检查麦克风") else caption,
             fontSize = 13.sp, fontWeight = FontWeight.Medium,
             color = if (noSignal) palette.clipWarning else palette.textSecondary,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
-/** 數據卡：玻璃面＋四格讀數＋音高軌跡（母本單一 .data-card；iOS 同構）。 */
+/** 數據卡：玻璃面＋三格讀數＋音高軌跡（母本單一 .data-card；iOS 同構）。 */
 @Composable
 private fun DataCard(
     viewModel: TunerViewModel,
@@ -642,7 +646,7 @@ private fun DataCard(
     }
 }
 
-/** 四格讀數（只訂閱文字切片，軌跡幀不牽動本列重組）。 */
+/** 三格讀數（只訂閱文字切片，軌跡幀不牽動本列重組）。 */
 @Composable
 private fun MetricsRow(viewModel: TunerViewModel, palette: TunerPalette) {
     val slice by rememberSlice(viewModel) {
@@ -728,6 +732,7 @@ private fun MetricBox(
             color = palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(value, style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
             fontFeatureSettings = "tnum"), color = valueColor, maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 16.sp),
             softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }

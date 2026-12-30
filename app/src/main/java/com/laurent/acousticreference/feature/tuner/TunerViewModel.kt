@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -26,6 +27,7 @@ data class TunerUiState(
     /** 最新分析幀；null = 尚無任何幀。 */
     val frame: PitchReading? = null,
     val micActive: Boolean = false,
+    val instrumentName: String = "",
     val displayMode: TunerDisplayMode = TunerDisplayMode.Needle,
     val hasNote: Boolean = false,
     val noteText: String = "--",
@@ -69,6 +71,16 @@ class TunerViewModel(
 
     private val _uiState = MutableStateFlow(TunerUiState())
     val uiState: StateFlow<TunerUiState> = _uiState.asStateFlow()
+
+    internal var instrumentName: String
+        get() = _uiState.value.instrumentName
+        set(value) { if (value != instrumentName) _uiState.update { it.copy(instrumentName = value) } }
+
+    // AppGraph owns this VM directly, so replacement must end its collector.
+    internal fun dispose() {
+        setMicActive(false)
+        viewModelScope.cancel()
+    }
 
     val tolerance: Double get() = toleranceCents
     val referenceHz: Double get() = a4
@@ -221,16 +233,16 @@ class TunerViewModel(
         _uiState.value = current.copy(
             frame = reading,
             hasNote = hasSignal || (current.hasNote && !stale),
-            noteText = if (hasSignal) PitchMath.noteNames[mod12(targetMidi!!)] else if (stale) "—" else current.noteText,
-            octaveText = if (hasSignal) PitchMath.octave(targetMidi!!).toString() else if (stale) "" else current.octaveText,
+            noteText = if (hasSignal) PitchMath.noteNames[mod12(targetMidi)] else if (stale) "—" else current.noteText,
+            octaveText = if (hasSignal) PitchMath.octave(targetMidi).toString() else if (stale) "" else current.octaveText,
             solfegeText = if (hasSignal) {
-                "本调 " + PitchMath.solfegeNames[mod12(targetMidi!! - transposition)]
+                "本调 " + PitchMath.solfegeNames[mod12(targetMidi - transposition)]
             } else {
                 current.solfegeText
             },
             // 記譜／實音：樂器移調屬樂器層（階段 4）；本階段無移調樂器，兩格同值（見產出說明）。
-            writtenText = if (hasSignal) PitchMath.noteName(targetMidi!! - transposition) else if (stale) "—" else current.writtenText,
-            concertText = if (hasSignal) PitchMath.noteName(targetMidi!!) else if (stale) "—" else current.concertText,
+            writtenText = if (hasSignal) PitchMath.noteName(targetMidi - transposition) else if (stale) "—" else current.writtenText,
+            concertText = if (hasSignal) PitchMath.noteName(targetMidi) else if (stale) "—" else current.concertText,
             centsText = when {
                 hasSignal -> formatCents(reading.cents)
                 noSignal || stale -> "— ¢" // 無訊號成立即清舊值；短暫斷訊（未成立）保留舊值。

@@ -1,36 +1,38 @@
-# LAURENT · Acoustic Reference — Android (Native)
+# LAURENT · Acoustic Reference for Android
 
-Native Android rewrite of **LAURENT · Acoustic Reference** (tuner + metronome),
-functionally equivalent to the iOS native version, but designed and built
-entirely in the Android native design language (Material 3 / Material You).
-The web version (`Laurent1031/Laurent-Studio`) and the iOS version
-(`Laurent1031/Laurent-Acoustic-Reference-iOS`) are untouched by this project;
-all three coexist.
+Native Kotlin and Jetpack Compose tuner and metronome for Android 10+.
+The C++ MPM detector runs on Oboe input. Input sample positions and rate
+travel through JNI together so the strobe can account for merged UI frames.
+The default reference is A4 = 442 Hz with ±3 cents tolerance.
 
-- **Spec**: see [docs/2026-12-10_安卓原生版-立項規格書_草稿.md](docs/2026-12-10_安卓原生版-立項規格書_草稿.md)
-  — the single source of truth for scope, values, platform mapping, downgrade
-  rules and acceptance criteria.
-- **Platform**: Android phones, foldables and tablets; Kotlin + Jetpack Compose
-  (Material 3); pitch detection in a shared C++ core (MPM) via JNI/Oboe.
-- **Application ID**: `com.laurent.acousticreference` (same as iOS bundle ID).
-- **Distribution**: direct APK install (no app store dependency); GitHub
-  Actions builds an APK artifact on every push, mirroring the iOS CI flow.
+## Build and verify
 
-## Status
+Use JDK 17, Gradle 8.13, Android SDK 36, NDK 27.2.12479018 and CMake 3.22.1.
 
-Project kickoff only: spec + skeleton. No feature code yet. The Gradle files
-in this repo are **drafts** — the build environment (Android SDK location,
-JDK, signing) has not been confirmed on any machine yet, so nothing here is
-claimed to compile. Finalize the Gradle setup once the SDK environment is
-confirmed (see spec §9).
+```sh
+bash tools/check-audio.sh
+gradle testDebugUnitTest assembleDebug
+```
 
-## TODO before first build
+The host tests use the production C++ detector and demodulation path.
+JVM tests exercise the Kotlin phase tracker and the metronome scheduler
+against a controllable audio clock. Pure tones at 44.1, 48 and 96 kHz must
+stay within 0.02 cents, the harmonic fixtures within 0.1 cents and the
+20 dB noise fixtures within 1 cent. These limits apply to synthetic inputs.
 
-1. **Laurent**: create the empty public GitHub repository
-   `Laurent1031/Laurent-Acoustic-Reference-Android` (Muse's GitHub App cannot
-   create repositories).
-2. Confirm the Android build environment (Android Studio / SDK on Laurent's
-   PC, or CI-only builds) and finalize the draft Gradle files.
-3. Extract the MPM detector from the iOS `PitchDetector.swift` into `app/src/main/cpp/`
-   as the shared C++ core, with a numeric parity test against the iOS baseline
-   (440 Hz error 0.004¢ class) before any UI work starts.
+The debug APK is in `app/build/outputs/apk/debug/`. Actions archives a build
+artifact for each successful main push. Keep release assets versioned and
+publish separately after checking the build. The existing debug signing key
+is public and suitable only for development. Use a private release key for
+production distribution.
+
+## Device acceptance
+
+- Check denied permission, manual restart, repeated microphone toggles,
+  audio focus and switching between 44.1 and 48 kHz input routes.
+- Compare strobe direction, cents and written/concert pitch with an
+  independent tone source. Check silence and weak attacks on real instruments.
+- Exercise drag sensitivity on different densities, BPM input, subdivisions,
+  stop/start, and long sessions at 20, 120 and 240 BPM.
+- Inspect large fonts, TalkBack, multi-window, tablet and tabletop layouts
+  with the light, dark, pit and custom themes.

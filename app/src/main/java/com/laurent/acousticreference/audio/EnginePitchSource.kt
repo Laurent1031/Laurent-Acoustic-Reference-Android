@@ -63,6 +63,11 @@ class EnginePitchSource(
     private var collectJob: Job? = null
     private var holdsLease: Boolean = false
 
+    fun dispose() {
+        stop()
+        shared.removeInterruptionListener(this)
+    }
+
     init {
         shared.addInterruptionListener(this)
     }

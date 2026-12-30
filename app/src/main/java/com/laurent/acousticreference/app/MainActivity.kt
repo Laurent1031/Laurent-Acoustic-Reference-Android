@@ -495,6 +495,16 @@ private fun TunerDestination(
         }
     }
 
+    val engineState by graph.sharedEngine.engine.state.collectAsStateWithLifecycle()
+    LaunchedEffect(engineState, viewModel) {
+        if (engineState is com.laurent.acousticreference.audio.EngineState.Error &&
+            graph.sharedEngine.engine.state.value == engineState && viewModel.uiState.value.micActive
+        ) {
+            viewModel.setMicActive(false)
+            android.widget.Toast.makeText(context, L10n.t("未收到讯号 · 检查麦克风"),
+                android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     if (permissionDenied && !hasMicPermission) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { permissionDenied = false },
