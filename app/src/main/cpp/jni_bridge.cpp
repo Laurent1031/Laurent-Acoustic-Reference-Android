@@ -61,20 +61,28 @@ JNIEnv* getEnv(bool* didAttach) {
 
 /// 在任意引擎回調線程上把結果送進 Kotlin 監聽器。
 void postPitchResult(Bridge* bridge, const acoustic::PitchFrame& frame) {
+    // Native audio workers are attached once and must detach before pthread exit.
+    struct ThreadAttachment {
+        JavaVM* vm = nullptr;
+        ~ThreadAttachment() { if (vm) vm->DetachCurrentThread(); }
+    };
+    thread_local ThreadAttachment attachment;
+    bool didAttach = false;
+    JNIEnv* env = getEnv(&didAttach);
+    if (!env) return;
+    if (didAttach) attachment.vm = gVm;
     jobject listener;
     jmethodID method;
     {
         std::lock_guard<std::mutex> lock(bridge->mutex);
-        listener = bridge->listener;
         method = bridge->onPitchResult;
+        if (!method || !bridge->listener) return;
+        listener = env->NewLocalRef(bridge->listener);
     }
-    if (listener == nullptr || method == nullptr) return;
-    // 分析線程長駐：首次回調附著後以 thread_local 標記，不逐幀附著／分離。
-    thread_local bool attached = false;
-    bool didAttach = false;
-    JNIEnv* env = getEnv(&didAttach);
-    if (didAttach) attached = true;
-    if (env == nullptr) return;
+    if (!listener) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return;
+    }
     env->CallVoidMethod(listener, method,
                         static_cast<jdouble>(frame.frequencyHz),
                         static_cast<jdouble>(frame.cents),
@@ -91,6 +99,7 @@ void postPitchResult(Bridge* bridge, const acoustic::PitchFrame& frame) {
                         static_cast<jlong>(frame.streamGeneration),
                         static_cast<jint>(frame.sampleRateHz),
                         static_cast<jint>(frame.windowSize));
+    env->DeleteLocalRef(listener);
     if (env->ExceptionCheck()) env->ExceptionClear();
 }
 

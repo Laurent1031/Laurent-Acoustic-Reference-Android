@@ -11,6 +11,7 @@ plugins {
 }
 
 android {
+    ndkVersion = "27.2.12479018"
     namespace = "com.laurent.acousticreference"
     compileSdk = 36 // 2026-12-11：backdrop 1.0.0 + Compose BOM 2025.12.00 要求（CI run #2 修復）；targetSdk 維持 35 不變運行行為
 

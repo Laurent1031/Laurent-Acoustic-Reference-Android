@@ -63,11 +63,11 @@ val LocalTunerPalette = staticCompositionLocalOf { TunerPalette.Dark }
  */
 private fun brandDarkScheme(palette: TunerPalette): ColorScheme = darkColorScheme(
     primary = palette.accent,
-    onPrimary = Color.White,
+    onPrimary = Color(0xFF071827),
     primaryContainer = Color(0xFF0B4076),
     onPrimaryContainer = Color(0xFFD9ECFF),
     secondary = palette.accent,
-    onSecondary = Color.White,
+    onSecondary = Color(0xFF071827),
     secondaryContainer = Color(0xFF123A66),
     onSecondaryContainer = Color(0xFFD9ECFF),
     tertiary = palette.warn,
@@ -76,22 +76,22 @@ private fun brandDarkScheme(palette: TunerPalette): ColorScheme = darkColorSchem
     onTertiaryContainer = Color(0xFFFFEFB0),
     background = palette.backgroundBottom,
     onBackground = palette.textPrimary,
-    surface = Color(0xFF1C1C1E),
+    surface = Color(0xFF112337),
     onSurface = palette.textPrimary,
-    surfaceVariant = Color(0xFF2C2C2E),
+    surfaceVariant = Color(0xFF1D354C),
     onSurfaceVariant = palette.textSecondary,
-    surfaceDim = Color(0xFF0E0E10),
-    surfaceBright = Color(0xFF2C2C2E),
+    surfaceDim = Color(0xFF08111D),
+    surfaceBright = Color(0xFF1D354C),
     surfaceContainerLowest = Color(0xFF000000),
-    surfaceContainerLow = Color(0xFF17171A),
-    surfaceContainer = Color(0xFF1C1C1E),
-    surfaceContainerHigh = Color(0xFF26262A),
-    surfaceContainerHighest = Color(0xFF333336),
+    surfaceContainerLow = Color(0xFF0D1B2A),
+    surfaceContainer = Color(0xFF112337),
+    surfaceContainerHigh = Color(0xFF193046),
+    surfaceContainerHighest = Color(0xFF243F56),
     outline = palette.textMuted,
-    outlineVariant = Color(0xFF38383A),
+    outlineVariant = Color(0xFF385068),
     inverseSurface = palette.textPrimary,
-    inverseOnSurface = Color(0xFF1C1C1E),
-    inversePrimary = Color(0xFF007AFF),
+    inverseOnSurface = Color(0xFF112337),
+    inversePrimary = Color(0xFF095FA8),
     error = palette.clipWarning,
     onError = Color.White,
     errorContainer = Color(0xFF601410),
@@ -121,20 +121,20 @@ private fun brandLightScheme(palette: TunerPalette): ColorScheme = lightColorSch
     onBackground = palette.textPrimary,
     surface = Color.White,
     onSurface = palette.textPrimary,
-    surfaceVariant = Color(0xFFF2F2F7),
+    surfaceVariant = Color(0xFFEBF1F6),
     onSurfaceVariant = palette.textSecondary,
     surfaceDim = Color(0xFFE4E4EA),
     surfaceBright = Color.White,
     surfaceContainerLowest = Color.White,
     surfaceContainerLow = Color(0xFFF7F7FA),
-    surfaceContainer = Color(0xFFF2F2F7),
-    surfaceContainerHigh = Color(0xFFE9E9EF),
-    surfaceContainerHighest = Color(0xFFE2E2E9),
+    surfaceContainer = Color(0xFFEBF1F6),
+    surfaceContainerHigh = Color(0xFFE1EBF3),
+    surfaceContainerHighest = Color(0xFFD8E5EF),
     outline = palette.textMuted,
     outlineVariant = Color(0xFFD1D1D6),
-    inverseSurface = Color(0xFF1D1D1F),
-    inverseOnSurface = Color(0xFFF5F5F7),
-    inversePrimary = Color(0xFF0A84FF),
+    inverseSurface = Color(0xFF13283C),
+    inverseOnSurface = Color(0xFFEDF5FD),
+    inversePrimary = Color(0xFF77C3FF),
     error = palette.clipWarning,
     onError = Color.White,
     errorContainer = Color(0xFFFFDAD4),
@@ -150,7 +150,7 @@ private fun brandLightScheme(palette: TunerPalette): ColorScheme = lightColorSch
  */
 private fun pitScheme(palette: TunerPalette): ColorScheme = darkColorScheme(
     primary = palette.accent,
-    onPrimary = Color(0xFFFFD9CF),
+    onPrimary = Color(0xFF240706),
     primaryContainer = Color(0xFF4A1218),
     onPrimaryContainer = Color(0xFFFFD9CF),
     secondary = palette.ok,
@@ -284,7 +284,7 @@ fun TunerBackground(modifier: Modifier = Modifier, content: @Composable () -> Un
         modifier = modifier
             .fillMaxSize()
             .background(
-                Brush.radialGradient(
+                Brush.verticalGradient(
                     colors = listOf(palette.backgroundTop, palette.backgroundBottom),
                 )
             )
@@ -301,9 +301,9 @@ fun TunerBackground(modifier: Modifier = Modifier, content: @Composable () -> Un
                     .fillMaxSize()
                     .background(
                         if (custom.isLight) {
-                            Color.White.copy(alpha = 0.18f)
+                            Color.White.copy(alpha = 0.44f)
                         } else {
-                            Color.Black.copy(alpha = 0.18f)
+                            Color.Black.copy(alpha = 0.44f)
                         }
                     )
             )

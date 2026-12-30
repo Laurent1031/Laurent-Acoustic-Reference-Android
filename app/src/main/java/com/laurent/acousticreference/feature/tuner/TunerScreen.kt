@@ -1,5 +1,6 @@
 package com.laurent.acousticreference.feature.tuner
 
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.border
@@ -158,6 +159,7 @@ private data class NoteSlice(
     val noteText: String,
     val octaveText: String,
     val solfegeText: String,
+    val deviation: String = "— ¢",
     val isInTune: Boolean,
     val noteLocked: Boolean,
     val hasNote: Boolean,
@@ -197,31 +199,7 @@ private fun <T> rememberSlice(
 
 // MARK: - 小屏豎屏（既有路徑）
 
-/**
- * 小屏豎屏垂直預算（2026-12-19 分屏短窗＋下半空白批）：
- * 以內容可用高分級（[heightTierOf]），各區尺寸隨可用高連續
- * 縮放（無級別邊界跳變），盈餘空間以三段權重 spacer 分散到
- * 品牌↔錶盤、錶盤↔音名、數據卡↔麥克風鈕之間。
- *
- * 舊版根因：主顯示高度被寬度自然高（寬×190/320）與 0.34H 上限
- * 雙重鉗制、其餘列全定高，全部盈餘由數據卡下單一
- * Spacer(weight=1) 吸收——內容高 720dp 時盈餘約 150dp、
- * 820dp 時約 240dp，全堆在下半部成空白帶；短窗（分屏內容高
- * 320–400dp）固定列總高約 412–436dp 超出可用高，非捲動
- * Column 直接把麥克風鈕擠出畫面底。
- *
- * 新預算（H＝內容可用高 dp）：
- * - 列距 (4+(H-360)/75) 鉗 4–12；軌跡高 H×0.095 鉗 36–104
- *   （雙欄軌跡 96dp 為先例，Tall 級軌跡長高吸收盈餘）；
- * - 音名 clamp(28, H×0.07, (H×0.08) 鉗 34–64)，演奏態 ×1.12
- *   （Short 級不放大，保一屏優先）；
- * - 主顯示上限比例 (0.18+H×0.00022) 鉗 0.26–0.38（演奏態
- *   +0.10、上限 0.48），仍與寬度自然高取小、下限 48dp；
- * - Short 級（H<480）整頁可捲動兜底：權重 spacer 換定高
- *   小間隔（捲動 Column 主軸無限高、weight 不可用），縮放後
- *   多數短窗已一屏放下，捲動只保證極端短窗（≲430dp）與
- *   窄寬品牌行堆疊時麥克風鈕仍可達、品牌不被壓蓋。
- */
+/** The transport stays reachable when large fonts or split-screen require scrolling. */
 @Composable
 private fun PortraitTunerLayout(
     viewModel: TunerViewModel,
@@ -231,58 +209,34 @@ private fun PortraitTunerLayout(
 ) {
     val performanceMode by rememberSlice(viewModel) { it.performanceMode }
     val tier = heightTierOf(availHeightDp)
-    val short = availHeightDp < 660f // Compact 區間固定列可能超高，捲動兜底保停止鈕可達
-    val compact = tier == HeightTier.Short || tier == HeightTier.Compact
-    val rowSpacing = (4f + (availHeightDp - 360f) / 75f).coerceIn(4f, 12f).dp
-    val traceHeight = (availHeightDp * 0.12f).coerceIn(36f, 124f).dp
-    val noteCap = (availHeightDp * 0.08f).coerceIn(34f, 64f)
-    val noteSize = minOf(noteCap, maxOf(28f, availHeightDp * 0.07f)) *
-        if (performanceMode && !short) 1.12f else 1f
-    val octaveSize = minOf(26f, maxOf(14f, availHeightDp * 0.028f))
-    val displayCapFraction = (
-        (0.22f + availHeightDp * 0.00026f).coerceIn(0.30f, 0.44f) +
-            if (performanceMode && !short) 0.10f else 0f
-        ).coerceAtMost(0.48f)
-    // 無條件 remember（勿放進 Modifier.then 的 if 分支：@Composable
-    // 呼叫位置＋slot 隨 short 切換 churn，CI #17 嫌疑項上提）。
-    val scrollState = rememberScrollState()
-
+    val compact = availHeightDp < 660f
+    val noteSize = (availHeightDp * if (performanceMode) 0.094f else 0.081f).coerceIn(38f, 68f)
+    val space = (availHeightDp * 0.014f).coerceIn(6f, 13f).dp
+    val traceHeight = (availHeightDp * 0.114f).coerceIn(44f, 116f).dp
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .then(
-                if (short) Modifier.verticalScroll(scrollState)
-                else Modifier
-            )
-            .padding(horizontal = 16.dp)
-            .padding(top = 6.dp, bottom = if (compact) 8.dp else 10.dp),
-        verticalArrangement = Arrangement.spacedBy(rowSpacing),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        BrandRow(viewModel = viewModel, palette = palette)
-
-        // 盈餘分散 1/3：品牌↔錶盤（短窗定高 2dp，捲動兜底）。
-        if (short) Spacer(Modifier.height(2.dp)) else Spacer(Modifier.weight(0.6f))
-
-        DisplayArea(
-            viewModel = viewModel,
-            palette = palette,
-            availHeightDp = availHeightDp,
-            performanceMode = performanceMode,
-            capFractionOverride = displayCapFraction,
-        )
-
-        // 盈餘分散 2/3：錶盤↔音名。
-        if (short) Spacer(Modifier.height(2.dp)) else Spacer(Modifier.weight(0.7f))
-
-        NoteRow(viewModel = viewModel, palette = palette, noteSize = noteSize, octaveSize = octaveSize)
-
-        StatusHint(viewModel = viewModel, palette = palette)
-
-        DataCard(viewModel = viewModel, palette = palette, traceHeight = traceHeight, compact = compact)
-
-        // 盈餘分散 3/3：數據卡↔麥克風鈕（權重最大但不再獨吞）。
-        if (short) Spacer(Modifier.height(4.dp)) else Spacer(Modifier.weight(0.8f))
-
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val viewport = maxHeight
+            Column(
+                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                    .heightIn(min = viewport).padding(vertical = 6.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                BrandRow(viewModel, palette)
+                Column(
+                    modifier = Modifier.padding(vertical = space),
+                    verticalArrangement = Arrangement.spacedBy(space),
+                ) {
+                    DisplayArea(viewModel, palette, availHeightDp, performanceMode,
+                        capFractionOverride = if (compact) 0.32f else 0.39f)
+                    NoteRow(viewModel, palette, noteSize, noteSize * 0.46f)
+                    StatusHint(viewModel, palette)
+                }
+                DataCard(viewModel, palette, traceHeight, compact)
+            }
+        }
         MicButtonRow(
             viewModel = viewModel,
             onMicToggle = onMicToggle,
@@ -406,7 +360,7 @@ private fun TabletopTunerLayout(
 @Composable
 private fun BrandRow(viewModel: TunerViewModel, palette: TunerPalette) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        if (maxWidth < 320.dp) {
+        if (maxWidth < 340.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.18f) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 BrandText(palette = palette)
                 Row(
@@ -423,8 +377,7 @@ private fun BrandRow(viewModel: TunerViewModel, palette: TunerPalette) {
                     .heightIn(min = 48.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BrandText(palette = palette)
-                Spacer(Modifier.weight(1f))
+                Box(Modifier.weight(1f)) { BrandText(palette = palette) }
                 DisplayModeToggle(viewModel = viewModel)
             }
         }
@@ -437,6 +390,7 @@ private fun BrandText(palette: TunerPalette) {
         Text(
             text = "LAURENT",
             style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = 19.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 2.sp,
             ),
@@ -446,7 +400,7 @@ private fun BrandText(palette: TunerPalette) {
         )
         Text(
             text = "ACOUSTIC REFERENCE",
-            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.5.sp),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, letterSpacing = 1.sp),
             color = palette.textMuted,
             maxLines = 1,
             softWrap = false,
@@ -468,11 +422,18 @@ private fun MicButtonRow(
     ) {
         Button(
             onClick = onMicToggle ?: { viewModel.setMicActive(!micActive) },
-            modifier = Modifier
-                .heightIn(min = minHeight)
-                .widthIn(min = 160.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = minHeight),
+            shape = RoundedCornerShape(18.dp),
         ) {
-            Text(if (micActive) L10n.t("停止") else L10n.t("开始校音"))
+            if (micActive) {
+                Box(Modifier.size(13.dp).background(MaterialTheme.colorScheme.onPrimary, RoundedCornerShape(3.dp)))
+            } else {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Mic, null,
+                    modifier = Modifier.size(21.dp))
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(if (micActive) L10n.t("停止") else L10n.t("开始校音"),
+                fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -605,6 +566,7 @@ private fun NoteRow(
             noteText = it.noteText,
             octaveText = it.octaveText,
             solfegeText = it.solfegeText,
+            deviation = if (it.hasNote && !it.noSignal) it.centsText else "— ¢",
             isInTune = it.isInTune,
             noteLocked = it.noteLocked,
             hasNote = it.hasNote,
@@ -620,98 +582,41 @@ private fun NoteRow(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                text = slice.noteText,
-                style = TextStyle(
-                    fontSize = noteSize.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = noteColor,
-                    shadow = if (slice.isInTune || slice.noteLocked) {
-                        Shadow(
-                            color = palette.ok.copy(alpha = if (palette.isDark) 0.42f else 0.28f),
-                            blurRadius = if (palette.isDark) 11f else 7f,
-                        )
-                    } else {
-                        null
-                    },
-                ),
-            )
-            Text(
-                text = slice.octaveText,
-                style = TextStyle(
-                    fontSize = octaveSize.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = palette.textSecondary,
-                ),
-                modifier = Modifier.padding(start = 2.dp, bottom = (noteSize * 0.08f).dp),
-            )
+        Row(modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.Bottom) {
+            Text(if (slice.hasNote) slice.noteText else "—", fontSize = noteSize.sp,
+                lineHeight = (noteSize * 1.10f).sp, fontWeight = FontWeight.SemiBold,
+                color = noteColor, maxLines = 1, softWrap = false)
+            if (slice.hasNote) Text(slice.octaveText, fontSize = octaveSize.sp,
+                lineHeight = (octaveSize * 1.15f).sp, color = palette.textSecondary,
+                modifier = Modifier.padding(start = 2.dp, bottom = (noteSize * 0.08f).dp))
         }
-        Spacer(Modifier.width(12.dp))
-        // 唱名籤：玻璃膠囊＋同色描邊（鎖定時轉 ok 色；iOS 同）。
-        val chipColor = if (slice.noteLocked) palette.okText else palette.accent
-        Box {
-            LaurentGlassSurface(
-                shape = RoundedCornerShape(percent = 50),
-                
-            ) {
-                Text(
-                    text = localizedSolfege(slice.solfegeText),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = chipColor,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .border(1.dp, chipColor.copy(alpha = 0.35f), RoundedCornerShape(percent = 50)),
-            )
+        Box(Modifier.padding(horizontal = 14.dp).width(1.dp).height((noteSize * 0.78f).dp)
+            .background(palette.textMuted.copy(alpha = 0.35f)))
+        Column(Modifier.weight(1f)) {
+            Text(slice.deviation, style = TextStyle(
+                fontSize = (noteSize * 0.47f).sp, fontWeight = FontWeight.SemiBold,
+                fontFeatureSettings = "tnum"),
+                color = if (slice.isInTune) palette.okText else palette.textPrimary,
+                maxLines = 1, softWrap = false)
+            Text(localizedSolfege(if (slice.hasNote) slice.solfegeText else "本调 --"),
+                fontSize = 13.sp, color = palette.textSecondary, maxLines = 1)
         }
     }
 }
 
-/** 狀態提示槽：恆高 18dp；優先級——無訊號自報 ＞ 未運行提示（運行且正常時隱藏內容、保留高度）。 */
 @Composable
 private fun StatusHint(viewModel: TunerViewModel, palette: TunerPalette) {
     val noSignal by rememberSlice(viewModel) { it.noSignal }
-    val micActive by rememberSlice(viewModel) { it.micActive }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        when {
-            noSignal -> {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .background(palette.clipWarning, CircleShape),
-                )
-                Spacer(Modifier.width(7.dp))
-                Text(
-                    text = L10n.t("未收到讯号 · 检查麦克风"),
-                    fontSize = 12.5.sp,
-                    color = palette.clipWarning,
-                )
-            }
-            !micActive -> {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .background(palette.accent, CircleShape),
-                )
-                Spacer(Modifier.width(7.dp))
-                Text(
-                    text = L10n.t("轻点开始校音"),
-                    fontSize = 12.5.sp,
-                    color = palette.textSecondary,
-                )
-            }
-            else -> Unit // 運行正常：空槽保高（iOS 以 opacity 0 同義處理）。
-        }
+    val calibration = remember(viewModel) {
+        String.format(java.util.Locale.US, "A4  %.1f Hz     ·     ±%.1f ¢",
+            viewModel.referenceHz, viewModel.tolerance)
+    }
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Text(if (noSignal) L10n.t("未收到讯号 · 检查麦克风") else calibration,
+            fontSize = 13.sp, fontWeight = FontWeight.Medium,
+            color = if (noSignal) palette.clipWarning else palette.textSecondary,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -752,7 +657,8 @@ private fun MetricsRow(viewModel: TunerViewModel, palette: TunerPalette) {
     }
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         MetricBox(
             label = L10n.t("记谱"),
@@ -760,19 +666,14 @@ private fun MetricsRow(viewModel: TunerViewModel, palette: TunerPalette) {
             palette = palette,
             modifier = Modifier.weight(1f),
         )
+        Box(Modifier.height(28.dp).width(1.dp).background(palette.textMuted.copy(alpha = 0.24f)))
         MetricBox(
             label = L10n.t("实音"),
             value = slice.concertText,
             palette = palette,
             modifier = Modifier.weight(1f),
         )
-        MetricBox(
-            label = L10n.t("音分"),
-            value = slice.centsText,
-            palette = palette,
-            valueColor = if (slice.isInTune) palette.okText else palette.textPrimary,
-            modifier = Modifier.weight(1f),
-        )
+        Box(Modifier.height(28.dp).width(1.dp).background(palette.textMuted.copy(alpha = 0.24f)))
         MetricBox(
             label = L10n.t("频率"),
             value = if (slice.noSignal) "—" else slice.frequencyText,
@@ -818,36 +719,16 @@ private fun MetricBox(
     modifier: Modifier = Modifier,
     valueColor: Color = palette.textPrimary,
 ) {
-    LaurentGlassSurface(
-        shape = RoundedCornerShape(12.dp),
-        modifier = modifier,
+    Column(
+        modifier = modifier.padding(vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 7.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            Text(
-                text = label,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = palette.textMuted,
-                maxLines = 1,
-            )
-            Text(
-                text = value,
-                style = TextStyle(
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFeatureSettings = "tnum",
-                ),
-                color = valueColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+            color = palette.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(value, style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+            fontFeatureSettings = "tnum"), color = valueColor, maxLines = 1,
+            softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 

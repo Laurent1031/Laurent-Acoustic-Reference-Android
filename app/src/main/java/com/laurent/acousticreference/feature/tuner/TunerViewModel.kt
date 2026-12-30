@@ -71,12 +71,14 @@ class TunerViewModel(
     val uiState: StateFlow<TunerUiState> = _uiState.asStateFlow()
 
     val tolerance: Double get() = toleranceCents
+    val referenceHz: Double get() = a4
 
     /** 選中樂器移調（記譜 midi = 實音 midi − transposition），AppGraph 推送。 */
     @Volatile var transposition: Int = 0
 
     private var micStartedAtSeconds: Double? = null
     private var sawSignal: Boolean = false
+    private var lastPitchTime = Double.NEGATIVE_INFINITY
     /** 無訊號計時（開麥後 1.6 s 未見訊號自報；不依賴幀到達）。 */
     private var noSignalJob: Job? = null
     private var lastStableCents: Double = 0.0
@@ -92,6 +94,8 @@ class TunerViewModel(
         if (active) {
             micStartedAtSeconds = System.nanoTime() / 1e9
             sawSignal = false
+            lastPitchTime = Double.NEGATIVE_INFINITY
+            wasStable = false
             source.start()
             if (!source.isRunning) {
                 micStartedAtSeconds = null
@@ -171,6 +175,9 @@ class TunerViewModel(
         val hasSignal = freq != null && targetMidi != null && reading.strobe.hasSignal
 
         // 無訊號自報（S-1）：開麥後 1.5 s 內未見任何有效幀。
+        if (hasSignal) lastPitchTime = reading.timeSeconds
+        // A short dropout should not flash blank digits. Clear stale values when the ghost expires.
+        val stale = !hasSignal && reading.timeSeconds - lastPitchTime > 1.5
         var noSignal = current.noSignal
         val startedAt = micStartedAtSeconds
         if (hasSignal) {
@@ -189,7 +196,7 @@ class TunerViewModel(
         val stableNow = hasSignal && reading.isInTune
         if (stableNow) {
             lastStableCents = reading.cents
-        } else if (wasStable && !stableNow && hasSignal) {
+        } else if (wasStable && !stableNow) {
             ghostCents = lastStableCents
             ghostStart = reading.timeSeconds
         }
@@ -213,26 +220,26 @@ class TunerViewModel(
 
         _uiState.value = current.copy(
             frame = reading,
-            hasNote = hasSignal,
-            noteText = if (hasSignal) PitchMath.noteNames[mod12(targetMidi!!)] else current.noteText,
-            octaveText = if (hasSignal) PitchMath.octave(targetMidi!!).toString() else current.octaveText,
+            hasNote = hasSignal || (current.hasNote && !stale),
+            noteText = if (hasSignal) PitchMath.noteNames[mod12(targetMidi!!)] else if (stale) "—" else current.noteText,
+            octaveText = if (hasSignal) PitchMath.octave(targetMidi!!).toString() else if (stale) "" else current.octaveText,
             solfegeText = if (hasSignal) {
                 "本调 " + PitchMath.solfegeNames[mod12(targetMidi!! - transposition)]
             } else {
                 current.solfegeText
             },
             // 記譜／實音：樂器移調屬樂器層（階段 4）；本階段無移調樂器，兩格同值（見產出說明）。
-            writtenText = if (hasSignal) PitchMath.noteName(targetMidi!! - transposition) else current.writtenText,
-            concertText = if (hasSignal) PitchMath.noteName(targetMidi!!) else current.concertText,
+            writtenText = if (hasSignal) PitchMath.noteName(targetMidi!! - transposition) else if (stale) "—" else current.writtenText,
+            concertText = if (hasSignal) PitchMath.noteName(targetMidi!!) else if (stale) "—" else current.concertText,
             centsText = when {
                 hasSignal -> formatCents(reading.cents)
-                noSignal -> "-- ¢" // 無訊號成立即清舊值；短暫斷訊（未成立）保留舊值。
+                noSignal || stale -> "— ¢" // 無訊號成立即清舊值；短暫斷訊（未成立）保留舊值。
                 else -> current.centsText
             },
             displayCents = if (hasSignal) reading.cents else current.displayCents,
             frequencyText = if (hasSignal) {
                 String.format(java.util.Locale.US, "%.1f Hz", freq)
-            } else if (noSignal) {
+            } else if (noSignal || stale) {
                 "—"
             } else {
                 current.frequencyText

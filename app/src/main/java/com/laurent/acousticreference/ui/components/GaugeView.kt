@@ -164,7 +164,7 @@ fun TunerGauge(
         }
         NeedleArmLayer(
             angleCents = { driver.needle.doubleValue },
-            armColor = if (inTune) palette.ok else if (micActive) palette.accent else palette.needle,
+            armColor = if (inTune) palette.ok else if (!micActive) palette.needle else if (cents > tolerance) palette.sharp else palette.accent,
             armAlpha = 1f,
             armWidth = 2.8f,
             withTail = true,
@@ -257,6 +257,11 @@ private fun NeedleArmLayer(
                 end = Offset(cx, cy - (GaugeGeometry.R - 3).toFloat()),
                 strokeWidth = armWidth,
             )
+            if (withTail) {
+                drawCircle(tailColor, radius = 9f, center = Offset(cx, cy))
+                drawCircle(armColor, radius = 9f, center = Offset(cx, cy), style = Stroke(width = 1f))
+                drawCircle(armColor, radius = 5f, center = Offset(cx, cy))
+            }
         }
     }
 }
@@ -443,6 +448,11 @@ private fun rememberGaugeStaticBitmap(palette: TunerPalette, tolerance: Double):
             withTransform({ scale(GAUGE_BITMAP_SCALE, GAUGE_BITMAP_SCALE, Offset.Zero) }) {
                 // 刻度：內徑 0 格 r−15、十位格 r−10、其餘 r−5；
                 // 線寬 2.8／1.7／1.0（iOS tickPaths 同）。
+                for (radius in listOf(148.0, 109.0)) {
+                    val rail = GaugeGeometry.arcPathInto(Path(), -50.0, 50.0, radius)
+                    drawPath(rail, palette.textSecondary, alpha = if (radius > 120) 0.33f else 0.18f,
+                        style = Stroke(width = 0.8f))
+                }
                 var c = -50.0
                 while (c <= 50.0) {
                     val isMajor = c % 10.0 == 0.0
@@ -454,7 +464,7 @@ private fun rememberGaugeStaticBitmap(palette: TunerPalette, tolerance: Double):
                     val p0 = GaugeGeometry.point(c, inner)
                     val p1 = GaugeGeometry.point(c, GaugeGeometry.R)
                     drawLine(
-                        color = if (abs(c) <= tol) palette.ok else palette.textMuted,
+                        color = if (abs(c) <= tol) palette.ok else if (isMajor) palette.textPrimary else palette.textMuted.copy(alpha = 0.7f),
                         start = p0,
                         end = p1,
                         strokeWidth = when {
@@ -477,14 +487,22 @@ private fun rememberGaugeStaticBitmap(palette: TunerPalette, tolerance: Double):
             // 數字標籤在位圖像素空間繪製（字號預先乘倍率，避免
             // transform 對字形二次縮放）。
             val labelStyle = TextStyle(
-                fontSize = (8.5 * GAUGE_BITMAP_SCALE).sp,
+                fontSize = (9.5 * GAUGE_BITMAP_SCALE).sp,
                 fontWeight = FontWeight.Bold,
                 color = palette.textMuted,
             )
+            for (side in listOf(-1, 1)) {
+                val glyph = textMeasurer.measure(if (side < 0) "♭" else "♯",
+                    TextStyle(fontSize = (22 * GAUGE_BITMAP_SCALE).sp,
+                        color = if (side < 0) palette.accent else palette.sharp))
+                drawText(glyph, topLeft = Offset(
+                    (160 + side * 122) * GAUGE_BITMAP_SCALE - glyph.size.width / 2f,
+                    146 * GAUGE_BITMAP_SCALE - glyph.size.height / 2f))
+            }
             for (major in listOf(-50, -40, -30, -20, -10, 10, 20, 30, 40, 50)) {
                 val text = if (major > 0) "+$major" else "$major"
                 val layout = textMeasurer.measure(text, labelStyle)
-                val p = GaugeGeometry.point(major.toDouble(), GaugeGeometry.R - 21)
+                val p = GaugeGeometry.point(major.toDouble(), GaugeGeometry.R - 23)
                 drawText(
                     layout,
                     topLeft = Offset(

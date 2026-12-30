@@ -2,6 +2,10 @@ package com.laurent.acousticreference.app
 
 import android.Manifest
 import android.content.Intent
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -260,7 +264,7 @@ private fun AcousticShell(
                             NavigationRailItem(
                                 selected = currentRoute == route,
                                 onClick = { navController.navigateTopLevel(route) },
-                                icon = { Icon(icon, contentDescription = label) },
+                                icon = { Icon(icon, contentDescription = null) },
                                 label = { Text(label) },
                             )
                         }
@@ -276,7 +280,7 @@ private fun AcousticShell(
                                     NavigationBarItem(
                                         selected = currentRoute == route,
                                         onClick = { navController.navigateTopLevel(route) },
-                                        icon = { Icon(icon, contentDescription = label) },
+                                        icon = { Icon(icon, contentDescription = null) },
                                         label = { Text(label) },
                                     )
                                 }
@@ -429,11 +433,13 @@ private fun TunerDestination(
     // 手動點麥克風鈕觸發的待開麥：授權後即開（不依賴 autoMicOnEnter）。
     var pendingStart by remember { mutableStateOf(false) }
     // 自動開麥的權限請求只發一次，避免回前台撤銷權限後又彈請求。
-    var autoPermissionRequested by remember(viewModel) { mutableStateOf(false) }
+    var autoPermissionRequested by rememberSaveable { mutableStateOf(false) }
+    var permissionDenied by rememberSaveable { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         hasMicPermission = granted
+        permissionDenied = !granted
         val shouldStart = pendingStart || graph.repository.state.value.autoMicOnEnter
         pendingStart = false
         if (granted && shouldStart && !viewModel.uiState.value.micActive) {
@@ -450,6 +456,7 @@ private fun TunerDestination(
                     context, Manifest.permission.RECORD_AUDIO,
                 ) == PackageManager.PERMISSION_GRANTED
                 // 回前台發現權限已撤銷且正在收音：停麥回無讀數態。
+                if (hasMicPermission) permissionDenied = false
                 if (!hasMicPermission && viewModel.uiState.value.micActive) {
                     viewModel.setMicActive(false)
                 }
@@ -488,6 +495,23 @@ private fun TunerDestination(
         }
     }
 
+    if (permissionDenied && !hasMicPermission) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { permissionDenied = false },
+            text = { Text(L10n.t("麦克风权限被拒绝，请到系统设置开启")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    permissionDenied = false
+                    val settings = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:" + context.packageName))
+                    if (settings.resolveActivity(context.packageManager) != null) context.startActivity(settings)
+                }) { Text(L10n.t("前往设置")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { permissionDenied = false }) { Text(L10n.t("取消")) }
+            },
+        )
+    }
     TunerScreen(
         viewModel = viewModel,
         windowLayout = windowLayout,
@@ -507,7 +531,7 @@ private fun TunerDestination(
     )
 }
 
-// MARK: - 導航圖標（幾何線稿佔位，待設計定稿）
+// MARK: - 導航圖標
 
 private fun lineIcon(name: String, builder: PathBuilder.() -> Unit): ImageVector =
     ImageVector.Builder(
@@ -520,7 +544,7 @@ private fun lineIcon(name: String, builder: PathBuilder.() -> Unit): ImageVector
         path(
             fill = null,
             stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2f,
+            strokeLineWidth = 1.8f,
             strokeLineCap = androidx.compose.ui.graphics.StrokeCap.Round,
             strokeLineJoin = androidx.compose.ui.graphics.StrokeJoin.Round,
             pathBuilder = builder,
@@ -532,7 +556,11 @@ private val TunerIcon: ImageVector = lineIcon("Tuner") {
     moveTo(4f, 17f)
     arcTo(8f, 8f, 0f, false, true, 20f, 17f)
     moveTo(12f, 17f)
-    lineTo(16.5f, 9.5f)
+    lineTo(16.5f, 10.5f)
+    moveTo(12f, 5f)
+    lineTo(12f, 6.5f)
+    moveTo(4f, 8f)
+    lineTo(5f, 9f)
 }
 
 /** 節拍器：梯形機身＋擺桿。 */
@@ -546,22 +574,5 @@ private val MetronomeIcon: ImageVector = lineIcon("Metronome") {
     lineTo(16f, 7f)
 }
 
-/** 樂器庫：三行清單。 */
-private val LibraryIcon: ImageVector = lineIcon("Library") {
-    moveTo(5f, 7f)
-    lineTo(19f, 7f)
-    moveTo(5f, 12f)
-    lineTo(19f, 12f)
-    moveTo(5f, 17f)
-    lineTo(19f, 17f)
-}
-
-/** 設定：外圓＋內點。 */
-private val SettingsIcon: ImageVector = lineIcon("Settings") {
-    moveTo(12f, 5f)
-    arcTo(7f, 7f, 0f, false, true, 12f, 19f)
-    arcTo(7f, 7f, 0f, false, true, 12f, 5f)
-    moveTo(12f, 10.5f)
-    arcTo(1.5f, 1.5f, 0f, false, true, 12f, 13.5f)
-    arcTo(1.5f, 1.5f, 0f, false, true, 12f, 10.5f)
-}
+private val LibraryIcon = Icons.Outlined.LibraryMusic
+private val SettingsIcon = Icons.Outlined.Settings

@@ -33,6 +33,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
@@ -124,7 +129,7 @@ fun MetronomeScreen(
         }
     }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize().imePadding()) {
         val availHeightDp = maxHeight.value
         val tier = heightTierOf(availHeightDp)
         val compact = (tier == HeightTier.Short || tier == HeightTier.Compact) &&
@@ -141,8 +146,8 @@ fun MetronomeScreen(
         // 捲動門檻：固定列（縮放後）＋可用舞台（≥~100dp 錶盤）所需
         // 高度；重音分組列多佔約 56dp，門檻同步上移 80dp。門檻不隨
         // 編輯器開關變（避免開編輯器時版面模式跳變）。
-        val scrollable = availHeightDp <
-            600f + if (state.settings.groupingAvailable) 80f else 0f
+        val scrollable = availHeightDp < 696f || showEditor || state.settings.groupingAvailable ||
+            androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.05f
         val scrollStageHeightDp = (availHeightDp * 0.36f).coerceIn(150f, 190f)
         // 無條件 remember（勿放進 Modifier.then 的 if 分支：@Composable
         // 呼叫位置＋slot 隨 scrollable 切換 churn，CI #17 嫌疑項上提）。
@@ -193,7 +198,8 @@ fun MetronomeScreen(
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
-                    Spacer(Modifier.weight(1f))
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     SteppersRow(viewModel)
                     if (showEditor) {
                         BpmEditorRow(viewModel, onClose = { showEditor = false })
@@ -207,13 +213,14 @@ fun MetronomeScreen(
                         onGrouping = { showGrouping = true },
                         onResetAccents = { viewModel.resetAccents() },
                     )
+                    }
                     StartButton(viewModel, state, heightDp = 52f)
-                    Spacer(Modifier.weight(1f))
                 }
             }
-        } else Column(
+        } else Column(Modifier.fillMaxSize()) {
+            Column(
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f).fillMaxWidth()
                 .then(
                     if (scrollable) Modifier.verticalScroll(scrollState)
                     else Modifier
@@ -272,7 +279,10 @@ fun MetronomeScreen(
                 onGrouping = { showGrouping = true },
                 onResetAccents = { viewModel.resetAccents() },
             )
-            StartButton(viewModel, state, heightDp = startHeightDp)
+            }
+            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                StartButton(viewModel, state, heightDp = startHeightDp)
+            }
         }
 
         // Toast（純顯示，不攔截點按）。
@@ -611,7 +621,9 @@ private fun BpmDialView(
     // 優先命中中心條帶；其餘區域落到錶盤拖動）。
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(size),
+        modifier = Modifier.size(size).semantics(mergeDescendants = true) {
+            onClick(label = "BPM") { onTapNumber(); true }
+        },
     ) {
         Box(
             contentAlignment = Alignment.Center,
@@ -634,7 +646,7 @@ private fun BpmDialView(
                         },
                         onDrag = { change, _ ->
                             val start = dragStartBpm ?: return@detectDragGestures
-                            val dy = dragStartY - change.position.y
+                            val dy = (dragStartY - change.position.y) / density
                             val nowSec = System.nanoTime() / 1_000_000_000.0
                             viewModel.setBpmFromDrag(start + dy * 0.55, nowSec)
                             viewModel.dragTickBpm(viewModel.state.value.settings.bpm, nowSec)
@@ -642,18 +654,24 @@ private fun BpmDialView(
                     )
                 },
         ) {
-            Canvas(modifier = Modifier.size(size)) {
-                val stroke = 6.dp.toPx()
-                drawArc(
-                    color = Color.Gray.copy(alpha = 0.18f),
-                    startAngle = -90f, sweepAngle = 360f, useCenter = false,
-                    style = Stroke(width = stroke),
-                )
+            Canvas(modifier = Modifier.size(size).padding(3.dp)) {
+                val radius = this.size.minDimension / 2f
+                drawCircle(accent.copy(alpha = 0.05f), radius)
+                drawCircle(accent.copy(alpha = 0.18f), radius, style = Stroke(width = 3.dp.toPx()))
+                for (i in 0 until 60) {
+                    val a = Math.PI * i / 30.0
+                    val dir = Offset(kotlin.math.sin(a).toFloat(), -kotlin.math.cos(a).toFloat())
+                    val major = i % 5 == 0
+                    drawLine(accent.copy(alpha = if (major) 0.74f else 0.34f),
+                        center + dir * (radius - 6.dp.toPx()),
+                        center + dir * (radius - (if (major) 15.dp else 10.dp).toPx()),
+                        strokeWidth = (if (major) 1.5.dp else 0.8.dp).toPx())
+                }
                 drawArc(
                     color = accent,
-                    startAngle = -90f, sweepAngle = 360f * maxOf(0.001f, ratio),
+                    startAngle = -90f, sweepAngle = 360f * ratio.coerceIn(0.001f, 1f),
                     useCenter = false,
-                    style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+                    style = Stroke(width = 4.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round),
                 )
             }
             Column(
@@ -730,8 +748,8 @@ private fun NumberDragLayer(
                 },
                 onDrag = { change, _ ->
                     val start = startBpm ?: return@detectDragGestures
-                    val dx = change.position.x - startX
-                    val dy = change.position.y - startY
+                    val dx = (change.position.x - startX) / density
+                    val dy = (change.position.y - startY) / density
                     if (mode == 0 && maxOf(abs(dx), abs(dy)) > 9f) {
                         mode = if (abs(dx) > abs(dy)) 1 else 2
                     }
@@ -971,48 +989,36 @@ private fun HoldRepeatButton(
 @Composable
 private fun BpmEditorRow(viewModel: MetronomeViewModel, onClose: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    var text by remember { mutableStateOf(state.settings.bpm.toString()) }
-    var startBpm by remember { mutableStateOf(state.settings.bpm) }
-    LaunchedEffect(Unit) {
-        text = state.settings.bpm.toString()
-        startBpm = state.settings.bpm
+    val startBpm = remember { state.settings.bpm }
+    var text by remember { mutableStateOf(startBpm.toString()) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(focus) { focus.requestFocus() }
+    fun submit() {
+        val value = text.toIntOrNull() ?: return
+        if (text != startBpm.toString() || viewModel.state.value.settings.bpm == startBpm) {
+            viewModel.setBpm(value)
+        }
+        onClose()
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         androidx.compose.material3.OutlinedTextField(
             value = text,
-            onValueChange = { text = it.filter { ch -> ch.isDigit() } },
+            onValueChange = { text = it.filter { ch -> ch.isDigit() }.take(3) },
             singleLine = true,
+            label = { Text("BPM") },
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-            modifier = Modifier.width(110.dp),
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { submit() }),
+            modifier = Modifier.weight(1f).focusRequester(focus),
         )
-        Text("BPM", fontSize = 12.sp, fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.weight(1f))
         androidx.compose.material3.TextButton(onClick = onClose) { Text(L10n.t("取消")) }
-        androidx.compose.material3.TextButton(
-            onClick = {
-                // 母本 commit 防呆：編輯期間 BPM 被其他控件改過且
-                // 輸入未動 → 只關閉、不覆寫。
-                val untouched = text == startBpm.toString()
-                if (!(untouched && viewModel.state.value.settings.bpm != startBpm)) {
-                    val value = text.trim().toIntOrNull()
-                    if (value != null) {
-                        viewModel.setBpm(value)
-                    } else {
-                        viewModel.showToast("请输入有效的 BPM 数字")
-                    }
-                }
-                onClose()
-            },
-        ) {
-            Text(L10n.t("确定"), fontWeight = FontWeight.SemiBold,
-                color = LocalTunerPalette.current.accent)
-        }
+        androidx.compose.material3.TextButton(enabled = text.toIntOrNull() != null,
+            onClick = { submit() }) { Text(L10n.t("确定"), fontWeight = FontWeight.SemiBold) }
     }
 }
 
@@ -1148,9 +1154,11 @@ private fun TileButton(
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = if (compact) 6.dp else 8.dp),
         ) {
-            Text(title, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+            Text(title, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(value, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }
@@ -1177,8 +1185,9 @@ private fun WideMenuRow(
         ) {
             Text(title, fontSize = 13.sp, fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.weight(1f))
-            Text(value, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(value, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(start = 12.dp),
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Spacer(Modifier.width(6.dp))
             Icon(
                 Icons.Filled.KeyboardArrowRight, contentDescription = null,
@@ -1198,17 +1207,6 @@ private fun StartButton(viewModel: MetronomeViewModel, state: MetronomeUiState, 
     val accent = MaterialTheme.colorScheme.primary
     val onAccent = MaterialTheme.colorScheme.onPrimary
     // 僅播放時建無限動畫，未播放不驅動動畫時鐘（省電）。
-    val breathe = if (state.isPlaying) {
-        val transition = rememberInfiniteTransition(label = "metro-breathe")
-        val value by transition.animateFloat(
-            initialValue = 0f, targetValue = 0.09f,
-            animationSpec = infiniteRepeatable(tween(1500), RepeatMode.Reverse),
-            label = "breathe",
-        )
-        value
-    } else {
-        0f
-    }
     Button(
         onClick = { viewModel.togglePlay() },
         shape = RoundedCornerShape(16.dp),
@@ -1227,18 +1225,20 @@ private fun StartButton(viewModel: MetronomeViewModel, state: MetronomeUiState, 
                         .background(onAccent.copy(alpha = 0.22f)),
                 )
             }
-            if (state.isPlaying && breathe > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(onAccent.copy(alpha = breathe)),
+            Row(Modifier.align(Alignment.Center).padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (state.isPlaying) {
+                    Box(Modifier.size(13.dp).background(onAccent, RoundedCornerShape(3.dp)))
+                } else {
+                    Icon(Icons.Filled.PlayArrow, null, Modifier.size(22.dp), tint = onAccent)
+                }
+                Text(
+                    if (state.isPlaying) L10n.t("停止节拍器 · STOP") else L10n.t("启动节拍器 · START"),
+                    fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = onAccent,
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                if (state.isPlaying) L10n.t("停止节拍器 · STOP") else L10n.t("启动节拍器 · START"),
-                fontSize = 16.sp, fontWeight = FontWeight.Bold, color = onAccent,
-                modifier = Modifier.align(Alignment.Center),
-            )
         }
     }
 }

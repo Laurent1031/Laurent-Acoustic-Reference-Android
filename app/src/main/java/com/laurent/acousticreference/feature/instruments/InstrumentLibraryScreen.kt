@@ -29,6 +29,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.laurent.acousticreference.ui.layout.AppWindowLayout
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -354,14 +356,14 @@ private fun InstrumentRow(
                 } else {
                     L10n.t(inst.name)
                 },
-                fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         },
         supportingContent = {
             Text(
-                "$keyLabel · $lowNote–$highNote",
-                fontSize = 12.sp,
+                "$keyLabel   ·   $lowNote – $highNote",
+                fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
@@ -396,7 +398,9 @@ private fun InstrumentRow(
                 Color.Transparent
             },
         ),
-        modifier = Modifier.clickable { onSelect() },
+        modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+            .selectable(selected = isSelected, onClick = onSelect),
     )
 }
 
