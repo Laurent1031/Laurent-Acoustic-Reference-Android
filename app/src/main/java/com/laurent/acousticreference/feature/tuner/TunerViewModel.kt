@@ -93,6 +93,11 @@ class TunerViewModel(
             micStartedAtSeconds = System.nanoTime() / 1e9
             sawSignal = false
             source.start()
+            if (!source.isRunning) {
+                micStartedAtSeconds = null
+                _uiState.update { it.copy(micActive = false, noSignal = true) }
+                return
+            }
             _uiState.update { it.copy(micActive = true, noSignal = false) }
             // 無訊號自報計時：不依賴幀到達（無幀時 onReading 不會跑）。
             noSignalJob?.cancel()
@@ -125,6 +130,7 @@ class TunerViewModel(
                     isInTune = false,
                     clipWarning = false,
                     ghostCents = null,
+                    traceSamples = emptyList(),
                     traceFrozen = false,
                     stabilityBadgeText = BADGE_TAP_TO_FREEZE,
                     noSignal = false,

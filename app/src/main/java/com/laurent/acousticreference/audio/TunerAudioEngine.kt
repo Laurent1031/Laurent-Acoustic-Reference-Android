@@ -236,6 +236,10 @@ class TunerAudioEngine(context: Context) : NativeResultListener, SessionEvents {
         windowPhase: Double,
         coherence: Double,
         hopSamples: Int,
+        samplePosition: Long,
+        streamGeneration: Long,
+        sampleRateHz: Int,
+        windowSize: Int,
     ) {
         _results.value = PitchResult(
             frequencyHz = frequencyHz,
@@ -249,6 +253,10 @@ class TunerAudioEngine(context: Context) : NativeResultListener, SessionEvents {
             windowPhase = windowPhase,
             coherence = coherence,
             hopSamples = hopSamples,
+            samplePosition = samplePosition,
+            streamGeneration = streamGeneration,
+            sampleRateHz = sampleRateHz,
+            windowSize = windowSize,
         )
     }
 
@@ -270,6 +278,7 @@ class TunerAudioEngine(context: Context) : NativeResultListener, SessionEvents {
         if (_state.value != EngineState.Running) return
         interruptionPaused = true
         bridge.stop()
+        _results.value = null
         _state.value = EngineState.PausedByInterruption
         // 轉交協調層：節拍器停排程、Drone 停推送、UI 出暫停橫幅。
         onFocusInterruptionBegan?.invoke()
@@ -310,6 +319,7 @@ class TunerAudioEngine(context: Context) : NativeResultListener, SessionEvents {
         // 整流重啟（對應 iOS 配置變更整引擎重建）；原生側斷開自愈
         // 處理「移除」情形，此處補「加入更優設備」情形。
         bridge.stop()
+        _results.value = null
         lastRange?.let { applyRange(it) }
         if (!bridge.start()) {
             _state.value = EngineState.Error("rebuild after route change failed")

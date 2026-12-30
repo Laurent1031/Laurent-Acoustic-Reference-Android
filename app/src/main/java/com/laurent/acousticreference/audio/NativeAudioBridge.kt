@@ -26,6 +26,10 @@ data class PitchResult(
     val coherence: Double = 0.0,
     /** 本窗距上窗的實際新樣本數（相位差分時間基準，同 iOS hop）。 */
     val hopSamples: Int = 0,
+    val samplePosition: Long = 0,
+    val streamGeneration: Long = 0,
+    val sampleRateHz: Int = 0,
+    val windowSize: Int = 0,
 ) {
     val hasFrequency: Boolean get() = frequencyHz > 0.0
 }
@@ -76,7 +80,7 @@ data class AudioTuningParams(
 
 /**
  * 原生監聽器。JNI 側以方法簽名
- * `onPitchResult(DDDDDZJZDDI)V`／`onEngineEvent(ILjava/lang/String;)V`
+ * `onPitchResult(DDDDDZJZDDIJJII)V`／`onEngineEvent(ILjava/lang/String;)V`
  * 查找，改名或改簽名必須同步 jni_bridge.cpp。
  *
  * 回調在分析線程上到達（比照 iOS onReading 在分析佇列呼叫的紀律），
@@ -96,6 +100,10 @@ interface NativeResultListener {
         windowPhase: Double,
         coherence: Double,
         hopSamples: Int,
+        samplePosition: Long,
+        streamGeneration: Long,
+        sampleRateHz: Int,
+        windowSize: Int,
     )
 
     fun onEngineEvent(eventCode: Int, message: String)

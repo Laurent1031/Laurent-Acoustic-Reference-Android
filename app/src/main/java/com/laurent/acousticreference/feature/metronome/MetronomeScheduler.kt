@@ -285,15 +285,21 @@ class MetronomeScheduler(
             if (headroomMs < stats.minHeadroomMs) {
                 stats = stats.copy(minHeadroomMs = headroomMs)
             }
+            if (nowFrames < 0) return
+            if (headroomMs < -2000 || headroomMs > 3500) {
+                nextTickFrames = nowFrames + 0.04 * sampleRate
+                lastMainBeatFrames = null
+                visualGeneration++
+            }
             val horizon = nowFrames + 0.12 * sampleRate
             while (nextTickFrames < horizon) {
-                scheduleOne(clock, sampleRate)
+                scheduleOne(clock, sampleRate, emit = nextTickFrames >= nowFrames)
             }
         }
     }
 
     /** 排一個 tick（主拍或細分拍）。呼叫時持有 lock。 */
-    private fun scheduleOne(clock: MetronomeAudioClock, sampleRate: Double) {
+    private fun scheduleOne(clock: MetronomeAudioClock, sampleRate: Double, emit: Boolean) {
         val s = settings
         val dotted = s.isDottedBeat
         val subs = s.effectiveSubs
@@ -314,21 +320,22 @@ class MetronomeScheduler(
             if (countInActive) (if (beatIndex == 0) 3 else 2) else accentLevel
         } else lvl
         val atFrame = nextTickFrames.toLong()
-        if (keyLevel > 0) {
+        if (!emit && !isSub) lastMainBeatFrames = null
+        if (emit && keyLevel > 0) {
             buffers[ClickKey(s.timbre, keyLevel, isSub)]?.let { buffer ->
                 clock.scheduleClick(buffer, atFrame)
             }
         }
 
         // —— 細分拍震動：0.18 微觸感，與點音同一拍點時刻（+藍牙補償）——
-        val tickNanos = clock.frameToNanos(atFrame)
+        val tickNanos = if (emit) clock.frameToNanos(atFrame) else 0L
         val btNanos = s.bluetoothCompMs.toLong() * 1_000_000L
-        if (isSub && keyLevel > 0) {
+        if (emit && isSub && keyLevel > 0) {
             haptics.subdivisionAt(tickNanos + btNanos)
         }
 
         // —— 主拍：統計、震動、視覺 ——
-        if (!isSub) {
+        if (emit && !isSub) {
             lastMainBeatFrames?.let { last ->
                 val intervalMs = (nextTickFrames - last) / sampleRate * 1000
                 // 主拍間隔恆為 60000/bpm（subs 抵消；附點只改 subs

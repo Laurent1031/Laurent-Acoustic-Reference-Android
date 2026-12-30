@@ -29,11 +29,8 @@ import kotlin.math.pow
  * IPitchCore.demodulateWindow），本類把每幀交 [StrobePhaseTracker]
  * （iOS 同名類的逐段移植：相位差分＋期望解纏繞、守衛重錨、
  * EMA 0.35、無訊號凍結衰減），整合批時期的合成錨點已移除。
- * 採樣率取引擎診斷的輸入流實際值並緩存（stop 時清緩存）。
- * 與 iOS 的剩餘差異僅在幀的到達方式：results 為 StateFlow，
- * 消費慢於產出時跳幀——追蹤器以幀自帶 hopSamples 為時間基準、
- * 跳幀時該值隨實際間隔變大，另有 >280 ms 守衛兜底，不致相位
- * 跳變；幀間細粒度噪聲資訊有損（與平滑器同級的既有取捨）。
+ * 以原生窗結束位置差分，涵蓋 StateFlow 合併的中間幀。
+ * 同一窗的實際流採樣率同時用於檢測與相位追蹤。
  *
  * 引擎租約：start 取得 SharedAudioEngine 租約、stop 釋放（與節
  * 拍器／Drone 共用引擎時互不誤殺）。引擎 start 失敗時 isRunning
@@ -55,8 +52,7 @@ class EnginePitchSource(
     // 頻閃真追蹤器（iOS StrobePhaseTracker 移植，補強批改接）。
     private val strobeTracker = StrobePhaseTracker(a4, temperament, justTonicPc)
 
-    /** 分析採樣率（引擎診斷的輸入流實際值）；未知前為 0（追蹤器守衛擋下）。 */
-    @Volatile private var analysisSampleRate: Double = 0.0
+    private var previousFrame: PitchResult? = null
 
     private val _readings = MutableStateFlow<PitchReading?>(null)
     override val readings: StateFlow<PitchReading?> = _readings.asStateFlow()
@@ -76,7 +72,11 @@ class EnginePitchSource(
     // 租約——否則 isRunning 假真、租約殘留令後續播放方面對死
     // 引擎（SharedAudioEngine.acquire 自癒為第二道防線）；調音頁
     // micActive 由殼層觀察中斷狀態同步清（MainActivity）。
-    override fun onInterruptionPaused() = Unit
+    override fun onInterruptionPaused() {
+        previousFrame = null
+        strobeTracker.reset()
+        _readings.value = null
+    }
 
     override fun onInterruptionResumed() = Unit
 
@@ -109,7 +109,7 @@ class EnginePitchSource(
         isRunning = false
         _readings.value = null
         strobeTracker.reset()
-        analysisSampleRate = 0.0
+        previousFrame = null
         clipWarning = false
         clipLastAboveRelease = Double.NEGATIVE_INFINITY
         if (holdsLease) {
@@ -135,18 +135,23 @@ class EnginePitchSource(
 
         // 頻閃錨點（真追蹤器，見檔頭）：原生解調相位＋相干性＋
         // 逐幀 hop 餵入 StrobePhaseTracker；目標音取平滑器判準。
-        if (analysisSampleRate <= 0.0) {
-            analysisSampleRate = shared.engine.diagnostics().sampleRateHz.toDouble()
-        }
+        val prior = previousFrame
+        val rate = result.sampleRateHz.toDouble()
+        val span = result.samplePosition - (prior?.samplePosition ?: 0L)
+        val continuous = prior != null && prior.streamGeneration == result.streamGeneration &&
+            prior.sampleRateHz == result.sampleRateHz && prior.windowSize == result.windowSize &&
+            span > 0 && span <= rate * 0.28
+        if (!continuous) strobeTracker.reset()
+        previousFrame = result
         val strobe = strobeTracker.process(
             frequencyHz = rawFrequency,
             clarity = result.clarity,
             windowPhase = result.windowPhase,
             hasWindowPhase = result.hasWindowPhase,
             coherence = result.coherence,
-            hopSamples = result.hopSamples,
+            hopSamples = if (continuous) span.toInt() else result.hopSamples,
             targetMidi = smoothed.targetMidi,
-            sampleRate = analysisSampleRate,
+            sampleRate = rate,
             now = now,
         )
 

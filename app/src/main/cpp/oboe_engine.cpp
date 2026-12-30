@@ -70,6 +70,8 @@ OboeAudioEngine::~OboeAudioEngine() {
 
 bool OboeAudioEngine::start(const AudioEngineConfig& config) {
     if (running_.load()) return true;
+    // An asynchronous stream error may leave a joinable analysis thread.
+    if (analysisThread_.joinable()) stop();
     stopping_.store(false);
     lastConfig_ = config;
     {
@@ -94,15 +96,17 @@ bool OboeAudioEngine::start(const AudioEngineConfig& config) {
         std::lock_guard<std::mutex> lock(clickMutex_);
         pendingClicks_.clear();
     }
-    if (!openStreams(config)) {
-        closeStreams();
-        fireEvent(EngineEvent::kStreamError, "open streams failed");
-        return false;
-    }
+    // Arm the worker before requestStart: an early input callback must not
+    // lose its jobReady flag while leaving analysisPending set forever.
     {
         std::lock_guard<std::mutex> lock(ringMutex_);
         workerStop_ = false;
         jobReady_ = false;
+    }
+    if (!openStreams(config)) {
+        closeStreams();
+        fireEvent(EngineEvent::kStreamError, "open streams failed");
+        return false;
     }
     analysisThread_ = std::thread(&OboeAudioEngine::analysisLoop, this);
     running_.store(true);
@@ -136,6 +140,15 @@ bool OboeAudioEngine::openStreams(const AudioEngineConfig& config) {
         LOGE("output stream open failed; continuing input-only");
     }
     if (inputStream_) {
+        {
+            std::lock_guard<std::mutex> lock(ringMutex_);
+            inputRate_ = inputStream_->getSampleRate();
+            if (inputRate_ <= 0) return false;
+            ++streamGeneration_;
+            position_ = 0;
+            head_ = filled_ = sinceAnalysis_ = 0;
+            if (jobReady_) jobReady_ = analysisPending_ = false;
+        }
         oboe::Result result = inputStream_->requestStart();
         if (result != oboe::Result::OK) {
             LOGE("input requestStart failed: %s", oboe::convertToText(result));
@@ -336,6 +349,7 @@ void OboeAudioEngine::ingest(const float* samples, int32_t count) {
     head_ = (head_ + total) % cap;
     filled_ = std::min(cap, filled_ + total);
     sinceAnalysis_ += total;
+    position_ += total;
 
     int32_t win;
     {
@@ -362,9 +376,11 @@ void OboeAudioEngine::ingest(const float* samples, int32_t count) {
 
     jobWindow_ = windowScratch_;
     jobHop_ = hop;
+    jobPosition_ = position_;
     {
         std::lock_guard<std::mutex> settingsLock(settingsMutex_);
         jobConfig_ = coreConfig_;
+        jobConfig_.sampleRateHz = inputRate_;
         jobA4_ = referenceA4_;
     }
     jobReady_ = true;
@@ -375,6 +391,7 @@ void OboeAudioEngine::analysisLoop() {
     while (true) {
         std::vector<float> window;
         int32_t hop = 0;
+        int64_t position, generation;
         PitchCoreConfig config;
         double a4 = 442.0;
         {
@@ -384,6 +401,8 @@ void OboeAudioEngine::analysisLoop() {
             if (!jobReady_) continue;
             window = jobWindow_;
             hop = jobHop_;
+            position = jobPosition_;
+            generation = streamGeneration_;
             config = jobConfig_;
             a4 = jobA4_;
             jobReady_ = false;
@@ -414,6 +433,10 @@ void OboeAudioEngine::analysisLoop() {
         frame.peak = detection.peak;
         frame.rejectedByGate = detection.rejectedByGate;
         frame.hopSamples = hop;
+        frame.samplePosition = position;
+        frame.streamGeneration = generation;
+        frame.sampleRateHz = static_cast<int32_t>(config.sampleRateHz);
+        frame.windowSize = static_cast<int32_t>(window.size());
         frame.timestampNs = nowNs();
         frame.hasWindowPhase = windowPhase.valid;
         frame.windowPhaseRad = windowPhase.phaseRad;

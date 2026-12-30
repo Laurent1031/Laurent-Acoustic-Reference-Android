@@ -61,6 +61,10 @@ struct PitchFrame {
     bool rejectedByGate = false;
     /// 本窗距上窗的實際新樣本數（頻閃相位差分時間基準，同 iOS hop）。
     int32_t hopSamples = 0;
+    int64_t samplePosition = 0;
+    int64_t streamGeneration = 0;
+    int32_t sampleRateHz = 0;
+    int32_t windowSize = 0;
     /// 分析完成時刻（CLOCK_MONOTONIC，奈秒）。
     int64_t timestampNs = 0;
     /// 窗相位解調（頻閃真追蹤器輸入，原生層補強批新增）：引擎在

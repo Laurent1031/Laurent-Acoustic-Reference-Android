@@ -98,11 +98,13 @@ class StrobePhaseTracker(
         sampleRate: Double,
         now: Double,
     ): StrobeState {
-        if (frequencyHz == null || frequencyHz <= 0.0 || targetMidi == null ||
+        if (frequencyHz == null || !frequencyHz.isFinite() || frequencyHz <= 0.0 || targetMidi == null ||
+            !windowPhase.isFinite() || !coherence.isFinite() || !clarity.isFinite() ||
             !hasWindowPhase
         ) {
             // 無有效音高：相位凍結，角速度與可信度衰減；逾
             // 280 ms 錨點失效（下次起音重錨，不亂轉）。
+            anchorValid = false // Never subtract across a rejected window.
             confidence *= 0.85
             if (confidence < 0.02) confidence = 0.0
             angularRate *= 0.6
@@ -115,7 +117,8 @@ class StrobePhaseTracker(
         lastValidTime = now
 
         // 採樣率守衛（iOS 同旨的核心防禦縱深）：無速率即按無訊號回。
-        if (sampleRate <= 0.0) {
+        if (!sampleRate.isFinite() || sampleRate <= 0.0) {
+            anchorValid = false
             return snapshot(now, hasSignal = false)
         }
 

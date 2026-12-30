@@ -86,7 +86,11 @@ void postPitchResult(Bridge* bridge, const acoustic::PitchFrame& frame) {
                         static_cast<jboolean>(frame.hasWindowPhase),
                         static_cast<jdouble>(frame.windowPhaseRad),
                         static_cast<jdouble>(frame.windowCoherence),
-                        static_cast<jint>(frame.hopSamples));
+                        static_cast<jint>(frame.hopSamples),
+                        static_cast<jlong>(frame.samplePosition),
+                        static_cast<jlong>(frame.streamGeneration),
+                        static_cast<jint>(frame.sampleRateHz),
+                        static_cast<jint>(frame.windowSize));
     if (env->ExceptionCheck()) env->ExceptionClear();
 }
 
@@ -165,7 +169,7 @@ Java_com_laurent_acousticreference_audio_NativeAudioBridge_nativeSetListener(
         bridge->listener = env->NewGlobalRef(listener);
         jclass clazz = env->GetObjectClass(listener);
         bridge->onPitchResult = env->GetMethodID(
-            clazz, "onPitchResult", "(DDDDDZJZDDI)V");
+            clazz, "onPitchResult", "(DDDDDZJZDDIJJII)V");
         bridge->onEngineEvent = env->GetMethodID(
             clazz, "onEngineEvent", "(ILjava/lang/String;)V");
         env->DeleteLocalRef(clazz);

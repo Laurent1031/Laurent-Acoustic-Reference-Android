@@ -95,6 +95,10 @@ private:
     bool workerStop_ = false;
     bool jobReady_ = false;
     std::vector<float> jobWindow_;
+    int32_t inputRate_ = 0;
+    int64_t streamGeneration_ = 0;
+    int64_t position_ = 0;
+    int64_t jobPosition_ = 0;
     int32_t jobHop_ = 0;
     PitchCoreConfig jobConfig_{};
     double jobA4_ = 442.0;
