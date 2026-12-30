@@ -161,6 +161,8 @@ std::optional<double> detectReplicaF64(const std::vector<double>& xin,
 
 // ---------------------------------------------------------------- 案例運行
 
+int failures = 0;
+
 struct Stats {
     int frames = 0;
     int rejected = 0;
@@ -186,7 +188,7 @@ Stats summarize(std::vector<double> errs, int frames, int rejected) {
 
 void runCase(const std::string& name, const std::vector<double>& sig,
              double trueFreq, int n, double minFreq, double maxFreq,
-             double baselineMax) {
+             double baselineMax, double limit = 0.100) {
     acoustic::PitchDetector detector;
     std::vector<double> errsCore, errsRep;
     int frames = 0, rejCore = 0, rejRep = 0;
@@ -201,7 +203,7 @@ void runCase(const std::string& name, const std::vector<double>& sig,
         }
         const auto det = detector.detect(frameF.data(), frameF.size(), kSr,
                                          minFreq, maxFreq, kGate);
-        if (det.frequency) errsCore.push_back(cents(*det.frequency, trueFreq));
+        if (det.frequency && std::isfinite(*det.frequency) && *det.frequency > 0) errsCore.push_back(cents(*det.frequency, trueFreq));
         else ++rejCore;
         const auto rep = detectReplicaF64(frameD, minFreq, maxFreq);
         if (rep) errsRep.push_back(cents(*rep, trueFreq));
@@ -209,19 +211,22 @@ void runCase(const std::string& name, const std::vector<double>& sig,
     }
     const Stats sc = summarize(errsCore, frames, rejCore);
     const Stats sr = summarize(errsRep, frames, rejRep);
-    const char* verdict = (rejCore == 0 && sc.maxAbs <= baselineMax) ? "PASS" : "CHECK";
+    // Historical Python maxima describe a different noise generator, not a gate.
+    const bool pass = frames > 0 && rejCore == 0 && sc.maxAbs <= limit;
+    if (!pass) ++failures;
+    const char* verdict = pass ? "PASS" : "FAIL";
     std::printf("%-38s frames=%3d rej=%d | core med=%+7.3fc max=%6.3fc | "
-                "f64replica max=%6.3fc | baseline max=%5.3fc | %s\n",
+                "f64replica max=%6.3fc | reference=%5.3fc limit=%5.3fc | %s\n",
                 name.c_str(), sc.frames, sc.rejected, sc.med, sc.maxAbs,
-                sr.maxAbs, baselineMax, verdict);
+                sr.maxAbs, baselineMax, limit, verdict);
 }
 
 } // namespace
 
 int main() {
     std::printf("=== A. Pure sine (N=4096, bounds 100-1500) ===\n");
-    runCase("sine 440", sineTone(440.0, 0.5), 440.0, 4096, 100, 1500, 0.004);
-    runCase("sine 442", sineTone(442.0, 0.5), 442.0, 4096, 100, 1500, 0.001);
+    runCase("sine 440", sineTone(440.0, 0.5), 440.0, 4096, 100, 1500, 0.004, 0.020);
+    runCase("sine 442", sineTone(442.0, 0.5), 442.0, 4096, 100, 1500, 0.001, 0.020);
 
     std::printf("=== B. Harmonic tones (recipe 1/.6/.35/.2/.12/.07) ===\n");
     runCase("harmonic 55 (N=16384, b 32-300)", harmonicTone(55.0, 1.2), 55.0, 16384, 32, 300, 0.080);
@@ -242,7 +247,7 @@ int main() {
         const double stdNoise = std::sqrt(sigP / 100.0); // 20 dB
         std::vector<double> noisy = base;
         for (double& v : noisy) v += stdNoise * rng.gaussian();
-        runCase("harmonic 440 + noise 20 dB", noisy, 440.0, 4096, 100, 1500, 0.510);
+        runCase("harmonic 440 + noise 20 dB", noisy, 440.0, 4096, 100, 1500, 0.510, 1.0);
         // 追加種子（僅核心）：驗證 max 誤差不隨噪聲實現漂移出 0.5¢ 量級。
         for (const uint64_t seed : {7ULL, 2024ULL}) {
             Rng r2(seed);
@@ -255,9 +260,10 @@ int main() {
             for (std::size_t st = 0; st + 4096 <= nz.size(); st += 1024) {
                 for (int i = 0; i < 4096; ++i) fr[i] = static_cast<float>(nz[st + i]);
                 const auto d = det.detect(fr.data(), fr.size(), kSr, 100, 1500, kGate);
-                if (d.frequency) mx = std::max(mx, std::fabs(cents(*d.frequency, 440.0)));
+                if (d.frequency && std::isfinite(*d.frequency) && *d.frequency > 0) mx = std::max(mx, std::fabs(cents(*d.frequency, 440.0)));
                 else ++rej;
             }
+            if (rej != 0 || mx > 1.0) ++failures;
             std::printf("harmonic 440 + noise 20 dB (seed %llu): core max=%6.3fc rej=%d\n",
                         static_cast<unsigned long long>(seed), mx, rej);
         }
@@ -281,6 +287,22 @@ int main() {
         const auto d1 = detector.detect(qf.data(), qf.size(), kSr, 100, 1500, kGate);
         std::printf("quiet tone rms~0.005: rejected=%d rejectedByGate=%d rms=%.5f (expect 1/1)\n",
                     d1.frequency ? 0 : 1, d1.rejectedByGate ? 1 : 0, d1.rms);
+        if (d0.frequency || !d0.rejectedByGate || d1.frequency || !d1.rejectedByGate) ++failures;
     }
-    return 0;
+    for (double rate : {44100.0, 48000.0, 96000.0}) {
+        acoustic::PitchDetector detector;
+        for (double hz : {110.0, 440.0, 442.0, 1567.9817}) {
+            std::vector<float> input(8192);
+            for (size_t i = 0; i < input.size(); ++i)
+                input[i] = static_cast<float>(0.7 * std::sin(2 * std::acos(-1.0) * hz * i / rate));
+            const auto result = detector.detect(input.data(), input.size(), rate, 60, 2200, kGate);
+            if (!result.frequency || !std::isfinite(*result.frequency) ||
+                *result.frequency <= 0 || std::abs(cents(*result.frequency, hz)) > 0.020) {
+                ++failures;
+                std::printf("FAIL sr=%.0f hz=%.3f detected=%.6f\n", rate, hz, result.frequency.value_or(0));
+            }
+        }
+    }
+    std::printf("%d failures\n", failures);
+    return failures ? 1 : 0;
 }
