@@ -1,0 +1,50 @@
+name: Publish tested prerelease
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Build workflow run from main
+        required: true
+      version:
+        description: Version without the v prefix
+        required: true
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Check the completed source build
+        run: |
+          set -eu
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          sha=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq '
+            select(.path == ".github/workflows/build.yml" and .head_branch == "main"
+              and .event == "push" and .conclusion == "success") | .head_sha')
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "SOURCE_SHA=$sha" >> "$GITHUB_ENV"
+      - name: Publish without overwriting an existing tag or asset
+        run: |
+          set -eu
+          gh run download "$RUN_ID" -n AcousticReference-debug-apk -D build
+          file=$(find build -name '*.apk' -type f)
+          test -s "$file"
+          unzip -tqq "$file"
+          asset="LAURENT-Android-$VERSION.apk"
+          mv "$file" "$asset"
+          sha256sum "$asset"
+          gh release create "v$VERSION" "$asset" --prerelease --target "$SOURCE_SHA" \
+            --title "LAURENT · Android $VERSION" \
+            --notes "本次更新重排调音读数和节拍器控制区，改进频闪相位和延迟节拍处理。适用于 Android 10 及以上。采用项目原有调试签名，仅供测试。已通过音频回归测试、签名检查和 64 位原生库 16 KB 对齐检查。 尚未完成真机验收。
+
+          [构建与测试记录](https://github.com/$GH_REPO/actions/runs/$RUN_ID)"
