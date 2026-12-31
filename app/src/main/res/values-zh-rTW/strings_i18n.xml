@@ -2,13 +2,6 @@
 <!-- 自動生成，請勿手改：來源為 iOS 版 Resources/localization.json（母本字典＋supplement＋prefixes），由 tools/gen_i18n.py 抽取。 -->
 <resources>
     <string name="txt_0000">音高跟隨</string>
-    <string name="txt_0001">打開微信</string>
-    <string name="txt_0002">複製微信號並打開微信</string>
-    <string name="txt_0003">儲存到相簿後，在微信「掃一掃 → 相簿」中選圖識別</string>
-    <string name="txt_0004">儲存到相簿後，在微信「掃一掃 → 相簿」中選圖識別；也可直接搜尋微信號添加</string>
-    <string name="txt_0005">步驟：儲存圖片 → 打開微信 → 右上角 ＋ → 掃一掃 → 相簿 → 選剛儲存的二維碼</string>
-    <string name="txt_0006">到微信後：＋ → 掃一掃 → 相簿 → 選剛儲存的二維碼</string>
-    <string name="txt_0007">微信號已複製；也可在微信「掃一掃 → 相簿」選圖識別</string>
     <string name="txt_0008">自動識別</string>
     <string name="txt_0009">＋ 新增自訂樂器</string>
     <string name="txt_0010">自訂</string>
@@ -32,24 +25,6 @@
     <string name="txt_0028">開啟麥克風</string>
     <string name="txt_0029">校音運行中</string>
     <string name="txt_0030">點擊下方「開啟麥克風校音」開始檢測</string>
-    <string name="txt_0031">讚賞支持</string>
-    <string name="txt_0032">讚賞支持 · Patronage</string>
-    <string name="txt_0033">支持獨立聲學工具研發與持續演進</string>
-    <string name="txt_0034">開啟讚賞碼</string>
-    <string name="txt_0035">感謝支持獨立聲學工具研發</string>
-    <string name="txt_0036">長按圖片直接識別，或添加到相冊後跳轉微信掃一掃</string>
-    <string name="txt_0037">長按圖片識別二維碼，或添加到相冊後跳轉微信掃碼加我</string>
-    <string name="txt_0038">跳轉微信掃一掃</string>
-    <string name="txt_0039">添加到相冊</string>
-    <string name="txt_0040">二維碼</string>
-    <string name="txt_0041">微信二維碼 · WeChat</string>
-    <string name="txt_0042">已調起系統面板，可選擇「儲存影像」添加到相冊或發送至微信</string>
-    <string name="txt_0043">已開始保存到相冊，行動端也可直接長按二維碼圖片儲存</string>
-    <string name="txt_0044">請直接長按上方二維碼圖片保存到相冊</string>
-    <string name="txt_0045">已複製微信號 Laurent1031，正在跳轉微信掃一掃…</string>
-    <string name="txt_0046">正在跳轉微信掃一掃，可從相冊選取二維碼…</string>
-    <string name="txt_0047">麥克風權限未開啟，可隨時再次點擊「開啟麥克風校音」申請或在網址列允許權限</string>
-    <string name="txt_0048">無法存取麥克風，請再次點擊按鈕重試</string>
     <string name="txt_0049">進入極簡全螢幕調音</string>
     <string name="txt_0050">立即進入橫屏沉浸調音</string>
     <string name="txt_0051">退出全螢幕</string>
@@ -369,8 +344,6 @@
     <string name="txt_0365">目前已在極限速度，無法往該方向漸速</string>
     <string name="txt_0366">已重設目前拍號強弱拍</string>
     <string name="txt_0367">小節計數已歸零</string>
-    <string name="txt_0368">第</string>
-    <string name="txt_0369">拍</string>
     <string name="txt_0370">預備拍</string>
     <string name="txt_0371">預備拍已開啟：啟動時先數一小節</string>
     <string name="txt_0372">預備拍已關閉</string>

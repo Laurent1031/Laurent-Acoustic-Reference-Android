@@ -1,0 +1,11 @@
+<resources>
+    <string name="shortcut_tuner">Тюнер</string>
+    <string name="shortcut_metronome">Метроном</string>
+    <string name="tile_tuner_label">Тюнер</string>
+    <string name="tile_tuner_subtitle">Открыть тюнер</string>
+    <string name="tile_metronome_label">Метроном</string>
+    <string name="tile_metronome_subtitle">Открыть метроном</string>
+    <string name="tile_state_current">Текущий режим</string>
+    <string name="tile_state_open">Нажмите для открытия</string>
+    <string name="widget_description">Быстрый доступ к тюнеру и метроному</string>
+</resources>

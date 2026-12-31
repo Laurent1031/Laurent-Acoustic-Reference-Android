@@ -323,7 +323,10 @@
     <string name="txt_0344">TIMBRE</string>
     <string name="txt_0345">Figer</string>
     <string name="txt_0346">Figé</string>
+    <string name="txt_0347">Figé · Reprendre</string>
     <string name="txt_0348">Stabilité</string>
+    <string name="txt_0349">Études</string>
+    <string name="txt_0350">Gérer</string>
     <string name="txt_0351">Supprimer le préréglage actuel</string>
     <string name="txt_0352">Note tenue 60</string>
     <string name="txt_0353">Andante de chambre 76</string>
@@ -336,7 +339,11 @@
     <string name="txt_0360">Sprint dense : +5 / 2 mesures (→ +40)</string>
     <string name="txt_0361">Consolidation lente : -2 / 4 mesures (→ -16)</string>
     <string name="txt_0362">Paramètres de rampe personnalisés…</string>
+    <string name="txt_0363">Progression</string>
+    <string name="txt_0364">Progression activée </string>
     <string name="txt_0365">Limite de tempo déjà atteinte ; rampe impossible dans ce sens</string>
+    <string name="txt_0366">Accents réinitialisés</string>
+    <string name="txt_0367">Compteur de mesures réinitialisé</string>
     <string name="txt_0370">Compte à rebours</string>
     <string name="txt_0371">Compte à rebours activé : une mesure avant le départ</string>
     <string name="txt_0372">Compte à rebours désactivé</string>
@@ -505,6 +512,8 @@
     <string name="txt_0535">Juste</string>
     <string name="txt_0536">Haptique d\'accordage · Tuning Haptics</string>
     <string name="txt_0537">Retours haptiques croissants à l\'approche de la hauteur, confirmation dans la tolérance et au verrouillage</string>
+    <string name="txt_0538">Aucun signal · Vérifiez le micro</string>
+    <string name="txt_0539">Temps %d</string>
     <string name="txt_0540">Commencer l\'accordage</string>
     <string name="txt_0541">Touchez pour accorder</string>
     <string name="txt_0542">Touchez pour figer</string>

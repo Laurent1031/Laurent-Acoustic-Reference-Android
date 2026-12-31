@@ -1,0 +1,11 @@
+<resources>
+    <string name="shortcut_tuner">Tuner</string>
+    <string name="shortcut_metronome">Metronome</string>
+    <string name="tile_tuner_label">Tuner</string>
+    <string name="tile_tuner_subtitle">Open tuner</string>
+    <string name="tile_metronome_label">Metronome</string>
+    <string name="tile_metronome_subtitle">Open metronome</string>
+    <string name="tile_state_current">Current mode</string>
+    <string name="tile_state_open">Tap to open</string>
+    <string name="widget_description">Open the tuner or metronome</string>
+</resources>

@@ -1,0 +1,11 @@
+<resources>
+    <string name="shortcut_tuner">Stimmgerät</string>
+    <string name="shortcut_metronome">Metronom</string>
+    <string name="tile_tuner_label">Stimmgerät</string>
+    <string name="tile_tuner_subtitle">Stimmgerät öffnen</string>
+    <string name="tile_metronome_label">Metronom</string>
+    <string name="tile_metronome_subtitle">Metronom öffnen</string>
+    <string name="tile_state_current">Aktueller Modus</string>
+    <string name="tile_state_open">Zum Öffnen tippen</string>
+    <string name="widget_description">Stimmgerät oder Metronom öffnen</string>
+</resources>

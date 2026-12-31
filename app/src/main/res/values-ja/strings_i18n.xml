@@ -512,6 +512,8 @@
     <string name="txt_0535">合っている</string>
     <string name="txt_0536">チューニング触覚 · Tuning Haptics</string>
     <string name="txt_0537">音程が近づくほど強くなる触覚ヒント、許容範囲内とロック時の確認振動</string>
+    <string name="txt_0538">信号なし・マイクを確認</string>
+    <string name="txt_0539">%d 拍目</string>
     <string name="txt_0540">チューニング開始</string>
     <string name="txt_0541">タップしてチューニング開始</string>
     <string name="txt_0542">タップで固定</string>

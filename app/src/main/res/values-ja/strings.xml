@@ -1,0 +1,11 @@
+<resources>
+    <string name="shortcut_tuner">チューナー</string>
+    <string name="shortcut_metronome">メトロノーム</string>
+    <string name="tile_tuner_label">チューナー</string>
+    <string name="tile_tuner_subtitle">チューナーを開く</string>
+    <string name="tile_metronome_label">メトロノーム</string>
+    <string name="tile_metronome_subtitle">メトロノームを開く</string>
+    <string name="tile_state_current">現在のモード</string>
+    <string name="tile_state_open">タップして開く</string>
+    <string name="widget_description">チューナーとメトロノームへのショートカット</string>
+</resources>

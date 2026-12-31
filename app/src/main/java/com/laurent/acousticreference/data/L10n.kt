@@ -27,7 +27,7 @@ object L10n {
     private var appContext: Context? = null
 
     @Volatile
-    private var localizedContext: Context? = null
+    private var localizedResources: android.content.res.Resources? = null
 
     /** 目前語言（Compose 可觀察；僅經 updateLanguage 變更）。 */
     var language: AppLanguage by mutableStateOf(AppLanguage.ZH_TW)
@@ -41,7 +41,7 @@ object L10n {
 
     // 不可名為 setLanguage：會與 var language 的 JVM setter 簽名相撞（CI run #8）。
     fun updateLanguage(newLanguage: AppLanguage) {
-        if (language == newLanguage && localizedContext != null) return
+        if (language == newLanguage && localizedResources != null) return
         language = newLanguage
         applyLocale()
     }
@@ -50,16 +50,16 @@ object L10n {
         val base = appContext ?: return
         val config = Configuration(base.resources.configuration)
         config.setLocale(language.resourceLocale())
-        localizedContext = base.createConfigurationContext(config)
+        localizedResources = base.createConfigurationContext(config).resources
     }
 
     /** 查表：源串 → 本地化字串；未收錄或資源缺失回源串本身（母本同）。 */
     fun t(source: String): String {
         language // Compose snapshot read：語言切換時取串組件自動重組。
         val resId = L10nStrings.RES_ID[source] ?: return source
-        val ctx = localizedContext ?: return source
+        val resources = localizedResources ?: return source
         return try {
-            ctx.resources.getString(resId)
+            resources.getString(resId)
         } catch (e: Exception) {
             source
         }

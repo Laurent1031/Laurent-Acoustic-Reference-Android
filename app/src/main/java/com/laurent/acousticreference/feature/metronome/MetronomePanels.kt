@@ -34,6 +34,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -308,7 +309,7 @@ fun DeletePresetDialog(viewModel: MetronomeViewModel, onDismiss: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CustomRampSheet(viewModel: MetronomeViewModel, onDismiss: () -> Unit) {
-    val state = viewModel.state.value
+    val state by viewModel.state.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var fromText by remember { mutableStateOf(state.settings.bpm.toString()) }
     var toText by remember {
@@ -393,7 +394,7 @@ private fun RampNumberField(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupingSheet(viewModel: MetronomeViewModel, onDismiss: () -> Unit) {
-    val state = viewModel.state.value
+    val state by viewModel.state.collectAsStateWithLifecycle()
     val s = state.settings
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val presets = MetronomeSettings.groupingPresets(s.beatsPerBar, s.beatUnit)

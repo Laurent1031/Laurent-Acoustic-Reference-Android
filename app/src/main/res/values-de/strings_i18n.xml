@@ -323,7 +323,10 @@
     <string name="txt_0344">TIMBRE</string>
     <string name="txt_0345">Tippen: Halten</string>
     <string name="txt_0346">Gehalten</string>
+    <string name="txt_0347">Angehalten · Fortsetzen</string>
     <string name="txt_0348">Stabilität</string>
+    <string name="txt_0349">Übungsstücke</string>
+    <string name="txt_0350">Verwalten</string>
     <string name="txt_0351">Aktuelles Preset löschen</string>
     <string name="txt_0352">Langer Ton 60</string>
     <string name="txt_0353">Kammer-Andante 76</string>
@@ -336,7 +339,11 @@
     <string name="txt_0360">Dichter Sprint: +5 / 2 Takte (→ +40)</string>
     <string name="txt_0361">Langsam festigen: -2 / 4 Takte (→ -16)</string>
     <string name="txt_0362">Eigene Rampenparameter…</string>
+    <string name="txt_0363">Tempowechsel</string>
+    <string name="txt_0364">Tempowechsel gestartet </string>
     <string name="txt_0365">Tempolimit bereits erreicht; Rampe in diese Richtung nicht möglich</string>
+    <string name="txt_0366">Akzente zurückgesetzt</string>
+    <string name="txt_0367">Taktzähler zurückgesetzt</string>
     <string name="txt_0370">Einzählen</string>
     <string name="txt_0371">Einzählen ein: ein Takt vor dem Start</string>
     <string name="txt_0372">Einzählen aus</string>
@@ -505,6 +512,8 @@
     <string name="txt_0535">Stimmig</string>
     <string name="txt_0536">Stimm-Haptik · Tuning Haptics</string>
     <string name="txt_0537">Haptische Hinweise werden stärker, je näher die Tonhöhe rückt, mit Bestätigung bei Toleranz und Sperrung</string>
+    <string name="txt_0538">Kein Signal · Mikrofon prüfen</string>
+    <string name="txt_0539">Schlag %d</string>
     <string name="txt_0540">Stimmen starten</string>
     <string name="txt_0541">Tippen, um zu stimmen</string>
     <string name="txt_0542">Tippen zum Einfrieren</string>

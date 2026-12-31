@@ -2,6 +2,8 @@ package com.laurent.acousticreference.platform.tile
 
 import android.app.PendingIntent
 import android.os.Build
+import androidx.core.service.quicksettings.PendingIntentActivityWrapper
+import androidx.core.service.quicksettings.TileServiceCompat
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import androidx.annotation.DrawableRes
@@ -55,18 +57,11 @@ abstract class RouteTileService : TileService() {
         RouteEntry.recordLastRoute(this, route)
         refreshTile()
         val intent = RouteEntry.launchIntent(this, route)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val pendingIntent = PendingIntent.getActivity(
-                this,
-                requestCode,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            startActivityAndCollapse(pendingIntent)
-        } else {
-            @Suppress("DEPRECATION")
-            startActivityAndCollapse(intent)
-        }
+        // AndroidX selects the API 34+ overload and the legacy path on older devices.
+        val launch = PendingIntentActivityWrapper(
+            this, requestCode, intent, PendingIntent.FLAG_UPDATE_CURRENT, false,
+        )
+        TileServiceCompat.startActivityAndCollapse(this, launch)
     }
 
     private fun refreshTile() {

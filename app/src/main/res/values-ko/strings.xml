@@ -1,0 +1,11 @@
+<resources>
+    <string name="shortcut_tuner">튜너</string>
+    <string name="shortcut_metronome">메트로놈</string>
+    <string name="tile_tuner_label">튜너</string>
+    <string name="tile_tuner_subtitle">튜너 열기</string>
+    <string name="tile_metronome_label">메트로놈</string>
+    <string name="tile_metronome_subtitle">메트로놈 열기</string>
+    <string name="tile_state_current">현재 모드</string>
+    <string name="tile_state_open">탭하여 열기</string>
+    <string name="widget_description">튜너 및 메트로놈 바로가기</string>
+</resources>

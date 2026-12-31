@@ -1,0 +1,11 @@
+<resources>
+    <string name="shortcut_tuner">调音</string>
+    <string name="shortcut_metronome">节拍器</string>
+    <string name="tile_tuner_label">调音</string>
+    <string name="tile_tuner_subtitle">打开调音器</string>
+    <string name="tile_metronome_label">节拍器</string>
+    <string name="tile_metronome_subtitle">打开节拍器</string>
+    <string name="tile_state_current">当前模式</string>
+    <string name="tile_state_open">点按打开</string>
+    <string name="widget_description">调音与节拍器快捷入口</string>
+</resources>

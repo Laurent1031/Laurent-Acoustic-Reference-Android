@@ -2,13 +2,6 @@
 <!-- 自動生成，請勿手改：來源為 iOS 版 Resources/localization.json（母本字典＋supplement＋prefixes），由 tools/gen_i18n.py 抽取。 -->
 <resources>
     <string name="txt_0000">音高跟随</string>
-    <string name="txt_0001">打开微信</string>
-    <string name="txt_0002">复制微信号并打开微信</string>
-    <string name="txt_0003">保存到相册后，在微信「扫一扫 → 相册」中选图识别</string>
-    <string name="txt_0004">保存到相册后，在微信「扫一扫 → 相册」中选图识别；也可直接搜索微信号添加</string>
-    <string name="txt_0005">步骤：保存图片 → 打开微信 → 右上角 ＋ → 扫一扫 → 相册 → 选刚保存的二维码</string>
-    <string name="txt_0006">到微信后：＋ → 扫一扫 → 相册 → 选刚保存的二维码</string>
-    <string name="txt_0007">微信号已复制；也可在微信「扫一扫 → 相册」选图识别</string>
     <string name="txt_0008">自动识别</string>
     <string name="txt_0009">＋ 新增自订乐器</string>
     <string name="txt_0010">自订</string>
@@ -32,24 +25,6 @@
     <string name="txt_0028">开启麦克风</string>
     <string name="txt_0029">校音运行中</string>
     <string name="txt_0030">轻点任意处开始校音</string>
-    <string name="txt_0031">赞赏支持</string>
-    <string name="txt_0032">赞赏支持 · Patronage</string>
-    <string name="txt_0033">支持独立声学工具研发与持续演进</string>
-    <string name="txt_0034">开启赞赏码</string>
-    <string name="txt_0035">感谢支持独立声学工具研发</string>
-    <string name="txt_0036">长按图片直接识别，或添加到相册后跳转微信扫一扫</string>
-    <string name="txt_0037">长按图片识别二维码，或添加到相册后跳转微信扫码加我</string>
-    <string name="txt_0038">跳转微信扫一扫</string>
-    <string name="txt_0039">添加到相册</string>
-    <string name="txt_0040">二维码</string>
-    <string name="txt_0041">微信二维码 · WeChat</string>
-    <string name="txt_0042">已调起系统面板，可选择「存储图像」添加到相册或发送至微信</string>
-    <string name="txt_0043">已开始保存到相册，移动端也可直接长按二维码图片存储</string>
-    <string name="txt_0044">请直接长按上方二维码图片保存到相册</string>
-    <string name="txt_0045">已复制微信号 Laurent1031，正在跳转微信扫一扫…</string>
-    <string name="txt_0046">正在跳转微信扫一扫，可从相册选取二维码…</string>
-    <string name="txt_0047">麦克风权限未开启，可随时再次点击「开启麦克风校音」申请或在网址列允许权限</string>
-    <string name="txt_0048">无法访问麦克风，请再次点击按钮重试</string>
     <string name="txt_0049">进入极简全屏调音</string>
     <string name="txt_0050">立即进入横屏沉浸调音</string>
     <string name="txt_0051">退出全屏</string>
@@ -369,8 +344,6 @@
     <string name="txt_0365">当前已在极限速度，无法往该方向渐速</string>
     <string name="txt_0366">已重设当前拍号强弱拍</string>
     <string name="txt_0367">小节计数已归零</string>
-    <string name="txt_0368">第</string>
-    <string name="txt_0369">拍</string>
     <string name="txt_0370">预备拍</string>
     <string name="txt_0371">预备拍已开启：启动时先数一小节</string>
     <string name="txt_0372">预备拍已关闭</string>

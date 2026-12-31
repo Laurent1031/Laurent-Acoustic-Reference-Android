@@ -126,6 +126,7 @@ class MainActivity : ComponentActivity() {
         val startRoute = RouteEntry.routeFrom(intent) ?: Routes.TUNER
         setContent {
             AcousticShell(
+                activity = this@MainActivity,
                 graph = graph,
                 startRoute = startRoute,
                 pendingRoute = pendingRoute.value,
@@ -159,6 +160,7 @@ private object Routes {
 
 @Composable
 private fun AcousticShell(
+    activity: ComponentActivity,
     graph: AppGraph,
     startRoute: String = Routes.TUNER,
     pendingRoute: String? = null,
@@ -209,8 +211,6 @@ private fun AcousticShell(
         val backStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = backStackEntry?.destination?.route ?: Routes.TUNER
 
-        // 豎屏鎖定策略（殼層定版，見類註）。
-        val activity = LocalContext.current as? ComponentActivity
         // appMode 回寫（備份 mode 如實；冷啟動落點仍收斂調音）。
         // A 線：同語義同步外部入口目前模式（磁貼 active／小部件高亮）。
         LaunchedEffect(currentRoute) {
@@ -218,7 +218,7 @@ private fun AcousticShell(
             if (graph.repository.state.value.appMode != mode) {
                 graph.repository.update { it.copy(appMode = mode) }
             }
-            activity?.let { RouteEntry.recordLastRoute(it, mode.wire) }
+            RouteEntry.recordLastRoute(activity, mode.wire)
         }
         // A 線：外部入口直達（已開啟時 onNewIntent 送達）。
         LaunchedEffect(pendingRoute) {
@@ -231,7 +231,7 @@ private fun AcousticShell(
         // 方向策略：小屏標準頁鎖豎屏、調音放行（沉浸橫屏）；
         // 大屏（折疊展開／平板）全區放行，雙欄佈局承接橫屏。
         LaunchedEffect(currentRoute, windowLayout.isLargeScreen) {
-            activity?.requestedOrientation = when {
+            activity.requestedOrientation = when {
                 windowLayout.isLargeScreen ->
                     ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 currentRoute == Routes.TUNER ->
@@ -448,8 +448,7 @@ private fun TunerDestination(
         }
     }
     // 回前台重查權限（系統設定授權／撤銷後即時反映）。
-    val activity = context as? ComponentActivity
-    DisposableEffect(activity, viewModel) {
+    DisposableEffect(lifecycleOwner, viewModel) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 hasMicPermission = ContextCompat.checkSelfPermission(
@@ -462,8 +461,8 @@ private fun TunerDestination(
                 }
             }
         }
-        activity?.lifecycle?.addObserver(observer)
-        onDispose { activity?.lifecycle?.removeObserver(observer) }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(viewModel, hasMicPermission) {
         if (graph.repository.state.value.autoMicOnEnter) {
@@ -514,7 +513,11 @@ private fun TunerDestination(
                     permissionDenied = false
                     val settings = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                         android.net.Uri.parse("package:" + context.packageName))
-                    if (settings.resolveActivity(context.packageManager) != null) context.startActivity(settings)
+                    try {
+                        context.startActivity(settings)
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
+                    }
                 }) { Text(L10n.t("前往设置")) }
             },
             dismissButton = {

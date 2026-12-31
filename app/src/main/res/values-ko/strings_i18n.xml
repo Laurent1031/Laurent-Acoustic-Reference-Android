@@ -325,6 +325,8 @@
     <string name="txt_0346">고정됨</string>
     <string name="txt_0347">고정됨 · 탭하여 재개</string>
     <string name="txt_0348">안정도</string>
+    <string name="txt_0349">연습곡</string>
+    <string name="txt_0350">관리</string>
     <string name="txt_0351">현재 프리셋 삭제</string>
     <string name="txt_0352">롱톤 60</string>
     <string name="txt_0353">실내악 안단테 76</string>
@@ -337,7 +339,11 @@
     <string name="txt_0360">집중 스프린트: 2마디마다 +5 (→ +40)</string>
     <string name="txt_0361">느린 연습 다지기: 4마디마다 -2 (→ -16)</string>
     <string name="txt_0362">사용자 지정 램프 값…</string>
+    <string name="txt_0363">템포 변경 중</string>
+    <string name="txt_0364">템포 변경 시작 </string>
     <string name="txt_0365">이미 한계 템포라 이 방향으로 램프할 수 없습니다</string>
+    <string name="txt_0366">강세 초기화 완료</string>
+    <string name="txt_0367">마디 수 초기화 완료</string>
     <string name="txt_0370">카운트인</string>
     <string name="txt_0371">카운트인 켜짐: 시작 전 한 마디 카운트</string>
     <string name="txt_0372">카운트인 꺼짐</string>
@@ -506,6 +512,8 @@
     <string name="txt_0535">정확함</string>
     <string name="txt_0536">조율 햅틱 · Tuning Haptics</string>
     <string name="txt_0537">음정에 가까워질수록 강해지는 햅틱 힌트, 허용 범위 진입 및 잠금 시 확인 진동</string>
+    <string name="txt_0538">신호 없음 · 마이크 확인</string>
+    <string name="txt_0539">%d박</string>
     <string name="txt_0540">조율 시작</string>
     <string name="txt_0541">탭하여 조율 시작</string>
     <string name="txt_0542">탭하여 고정</string>

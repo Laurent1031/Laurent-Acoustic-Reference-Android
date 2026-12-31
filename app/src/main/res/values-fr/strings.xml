@@ -1,0 +1,11 @@
+<resources>
+    <string name="shortcut_tuner">Accordeur</string>
+    <string name="shortcut_metronome">Métronome</string>
+    <string name="tile_tuner_label">Accordeur</string>
+    <string name="tile_tuner_subtitle">Ouvrir l’accordeur</string>
+    <string name="tile_metronome_label">Métronome</string>
+    <string name="tile_metronome_subtitle">Ouvrir le métronome</string>
+    <string name="tile_state_current">Mode actuel</string>
+    <string name="tile_state_open">Toucher pour ouvrir</string>
+    <string name="widget_description">Accéder à l’accordeur ou au métronome</string>
+</resources>

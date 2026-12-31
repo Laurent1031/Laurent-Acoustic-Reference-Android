@@ -2,13 +2,6 @@
 <!-- 自動生成，請勿手改：來源為 iOS 版 Resources/localization.json（母本字典＋supplement＋prefixes），由 tools/gen_i18n.py 抽取。 -->
 <resources>
     <string name="txt_0000">Pitch Follow</string>
-    <string name="txt_0001">Open WeChat</string>
-    <string name="txt_0002">Copy WeChat ID &amp; Open WeChat</string>
-    <string name="txt_0003">Save to your album, then pick the image in WeChat: Scan → Album</string>
-    <string name="txt_0004">Save to your album, then pick the image in WeChat: Scan → Album — or search the WeChat ID</string>
-    <string name="txt_0005">Steps: save the image → open WeChat → + (top right) → Scan → Album → pick the saved QR</string>
-    <string name="txt_0006">In WeChat: + → Scan → Album → pick the QR you just saved</string>
-    <string name="txt_0007">WeChat ID copied; or pick the saved image in WeChat: Scan → Album</string>
     <string name="txt_0008">Auto Detect</string>
     <string name="txt_0009">+ Add Custom Instrument</string>
     <string name="txt_0010">Custom</string>
@@ -351,8 +344,6 @@
     <string name="txt_0365">Already at tempo limit</string>
     <string name="txt_0366">Beat accents reset to default</string>
     <string name="txt_0367">Bar counter reset</string>
-    <string name="txt_0368">Bar</string>
-    <string name="txt_0369">Beat</string>
     <string name="txt_0370">Count-in</string>
     <string name="txt_0371">Count-in on: one bar counted before start</string>
     <string name="txt_0372">Count-in off</string>

@@ -206,7 +206,7 @@ class MetronomeScheduler(
             stats = MetronomeDiagnostics(minHeadroomMs = Double.MAX_VALUE)
             intervalCount = 0
             sumAbsDeviation = 0.0
-            timerFuture = schedExecutor.scheduleAtFixedRate(
+            timerFuture = schedExecutor.scheduleWithFixedDelay(
                 { schedulerTick() }, 0, 25, TimeUnit.MILLISECONDS)
         }
     }
@@ -251,7 +251,7 @@ class MetronomeScheduler(
     fun resumeScheduling() {
         lock.withLock {
             if (!playing || timerFuture != null) return
-            timerFuture = schedExecutor.scheduleAtFixedRate(
+            timerFuture = schedExecutor.scheduleWithFixedDelay(
                 { schedulerTick() }, 0, 25, TimeUnit.MILLISECONDS)
         }
     }
@@ -259,7 +259,7 @@ class MetronomeScheduler(
     // MARK: - 調度（schedExecutor 線程）
 
     private fun schedulerTick() {
-        // 例外守衛：scheduleAtFixedRate 遇例外會永久抑制後續執行，必須吞掉保活。
+        // 例外守衛：scheduleWithFixedDelay 遇例外會永久抑制後續執行，必須吞掉保活。
         try {
             schedulerTickLocked()
         } catch (e: Exception) {

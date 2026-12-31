@@ -143,6 +143,51 @@ for k in data.get("prefixes", []): add(k)
 for k in stray: add(k)
 for k in EXTRA_ANDROID: add(k)
 
+# Web-only WeChat, browser permission and split beat-label strings have no native callers.
+WEB_ONLY = set([
+    "打开微信",
+    "复制微信号并打开微信",
+    "保存到相册后，在微信「扫一扫 → 相册」中选图识别",
+    "保存到相册后，在微信「扫一扫 → 相册」中选图识别；也可直接搜索微信号添加",
+    "步骤：保存图片 → 打开微信 → 右上角 ＋ → 扫一扫 → 相册 → 选刚保存的二维码",
+    "到微信后：＋ → 扫一扫 → 相册 → 选刚保存的二维码",
+    "微信号已复制；也可在微信「扫一扫 → 相册」选图识别",
+    "赞赏支持",
+    "赞赏支持 · Patronage",
+    "支持独立声学工具研发与持续演进",
+    "开启赞赏码",
+    "感谢支持独立声学工具研发",
+    "长按图片直接识别，或添加到相册后跳转微信扫一扫",
+    "长按图片识别二维码，或添加到相册后跳转微信扫码加我",
+    "跳转微信扫一扫",
+    "添加到相册",
+    "二维码",
+    "微信二维码 · WeChat",
+    "已调起系统面板，可选择「存储图像」添加到相册或发送至微信",
+    "已开始保存到相册，移动端也可直接长按二维码图片存储",
+    "请直接长按上方二维码图片保存到相册",
+    "已复制微信号 Laurent1031，正在跳转微信扫一扫…",
+    "正在跳转微信扫一扫，可从相册选取二维码…",
+    "麦克风权限未开启，可随时再次点击「开启麦克风校音」申请或在网址列允许权限",
+    "无法访问麦克风，请再次点击按钮重试",
+    "第",
+    "拍"
+])
+# Preserve the upstream IDs while completing the native UI translations.
+for source, labels in {
+    "已定格 · 轻点继续": "Angehalten · Fortsetzen|Figé · Reprendre|固定中・再開|고정됨 · 계속|Пауза · Продолжить",
+    "常用练习曲": "Übungsstücke|Études|練習曲|연습곡|Этюды",
+    "管理": "Verwalten|Gérer|管理|관리|Управление",
+    "渐速中": "Tempowechsel|Progression|テンポ変更中|템포 변경 중|Смена темпа",
+    "已开启渐速：": "Tempowechsel gestartet |Progression activée |テンポ変更開始 |템포 변경 시작 |Смена темпа включена ",
+    "已重设当前拍号强弱拍": "Akzente zurückgesetzt|Accents réinitialisés|アクセントをリセットしました|강세 초기화 완료|Акценты сброшены",
+    "小节计数已归零": "Taktzähler zurückgesetzt|Compteur de mesures réinitialisé|小節数をリセットしました|마디 수 초기화 완료|Счётчик тактов сброшен",
+    "未收到讯号 · 检查麦克风": "Kein Signal · Mikrofon prüfen|Aucun signal · Vérifiez le micro|信号なし・マイクを確認|신호 없음 · 마이크 확인|Нет сигнала · Проверьте микрофон",
+    "第 %d 拍": "Schlag %d|Temps %d|%d 拍目|%d박|Доля %d",
+}.items():
+    for locale, label in zip(["de", "fr", "ja", "ko", "ru"], labels.split("|")):
+        dict_seg[locale].setdefault(source, label)
+
 def translation(lang, key):
     """查表順序比照 iOS L10n：母本字典 → supplement → stray。回 None 表示缺譯。"""
     if lang == "zh-CN":
@@ -200,6 +245,7 @@ for lang in LANGS:
     folder.mkdir(parents=True, exist_ok=True)
     lines = [header]
     for i, k in enumerate(keys):
+        if k in WEB_ONLY: continue
         v = translation(lang, k)
         if v is None:
             if lang == "zh-TW":
@@ -227,6 +273,7 @@ kt = ["package com.laurent.acousticreference.data\n\n",
       " * 與各 locale 的 strings_i18n.xml 同批生成（tools/gen_i18n.py）。\n */\n",
       "object L10nStrings {\n    val RES_ID: Map<String, Int> = mapOf(\n"]
 for i, k in enumerate(keys):
+    if k in WEB_ONLY: continue
     kt.append(f"        {kt_str(k)} to R.string.{res_name(i)},\n")
 for alias, target in ALIASES.items():
     if alias not in seen and target in seen:

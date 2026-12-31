@@ -337,9 +337,12 @@ class OverlayTunerService : Service() {
         var downRawY = 0f
         var startX = 0
         var startY = 0
+        val touchSlop = android.view.ViewConfiguration.get(root.context).scaledTouchSlop
+        var dragging = false
         root.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    dragging = false
                     downRawX = event.rawX
                     downRawY = event.rawY
                     startX = params.x
@@ -347,12 +350,21 @@ class OverlayTunerService : Service() {
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    if (!dragging && kotlin.math.hypot(event.rawX - downRawX, event.rawY - downRawY) <= touchSlop) {
+                        return@setOnTouchListener true
+                    }
+                    dragging = true
                     params.x = startX + (event.rawX - downRawX).toInt()
                     params.y = startY + (event.rawY - downRawY).toInt()
                     clampToScreen(view, params)
                     runCatching { windowManager?.updateViewLayout(view, params) }
                     true
                 }
+                MotionEvent.ACTION_UP -> {
+                    if (!dragging) view.performClick()
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> true
                 else -> false
             }
         }
@@ -380,10 +392,16 @@ class OverlayTunerService : Service() {
         }
     }
 
+    private fun releasePitchSource() {
+        val previous = pitchSource
+        pitchSource = null
+        if (previous is EnginePitchSource) previous.dispose() else previous?.stop()
+    }
+
     private fun restartPitchSource(settings: TunerSettings) {
         val graph = ServiceGraph.graph ?: return
         readingsJob?.cancel()
-        pitchSource?.stop()
+        releasePitchSource()
 
         val source: PitchSource = if (graph.useFakePitchSource) {
             FakePitchSource(scope, settings.a4, settings.toleranceCents)
@@ -454,8 +472,7 @@ class OverlayTunerService : Service() {
         settingsJob = null
         readingsJob?.cancel()
         readingsJob = null
-        pitchSource?.stop()
-        pitchSource = null
+        releasePitchSource()
         rootView?.let { view -> runCatching { windowManager?.removeView(view) } }
         rootView = null
         layoutParams = null

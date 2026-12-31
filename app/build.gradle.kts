@@ -1,9 +1,5 @@
 import java.util.Base64
 
-// 草稿 — 待 Android SDK 環境確認後定稿（本機無 Android SDK，未驗證可編譯）。
-// 依賴版本為立項佔位值，定稿時以當時穩定版為準；依賴面比照 iOS 版「零第三方依賴」
-// 精神收斂至 Jetpack 官方庫：Compose Material 3、Navigation、Glance、
-// Lifecycle、DataStore，外加 Oboe（音頻，Google 官方 C++ 庫）。
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -32,6 +28,8 @@ android {
                 // android-29 so prefab/STL validation sees API 29, not 26.
                 arguments += "-DANDROID_STL=c++_shared"
                 arguments += "-DANDROID_PLATFORM=android-29"
+                // NDK r27 requires an explicit opt-in for 16 KB Android devices.
+                arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
             }
         }
         ndk {
@@ -76,6 +74,8 @@ android {
             signingConfig = signingConfigs.getByName("laurentDebug")
         }
     }
+    // App language may differ from the system locale. Keep all dictionaries available offline.
+    bundle { language { enableSplit = false } }
     buildFeatures {
         compose = true
         prefab = true // Oboe prefab（規格書 §4.6 定稿選型）
