@@ -573,4 +573,5 @@
     <string name="txt_0596">備份包含全部設定（含調音觸覺）；系統權限不隨備份遷移</string>
     <string name="txt_0597">應用在前台時保持螢幕常亮，無需手動設定</string>
     <string name="txt_0598">音高已穩定</string>
+    <string name="txt_0599">未啟用</string>
 </resources>

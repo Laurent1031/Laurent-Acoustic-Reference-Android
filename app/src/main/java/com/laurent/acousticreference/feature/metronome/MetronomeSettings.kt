@@ -248,6 +248,9 @@ data class MetronomeSettings(
             104 to "中板", 120 to "快板", 176 to "急板",
         )
 
+        // Translations are keyed by the full chip including its speed.
+        internal fun tempoPresetKey(bpm: Int, name: String) = "$name $bpm"
+
         /** 推子吸附點（母本：僅拖動路徑、±1.5 BPM 內吸附）。 */
         val faderSnapPoints = listOf(60, 72, 80, 96, 120, 144, 160)
 

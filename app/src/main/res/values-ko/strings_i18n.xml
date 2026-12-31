@@ -573,4 +573,5 @@
     <string name="txt_0596">백업에는 모든 설정(조율 햅틱 포함)이 포함됩니다. 시스템 권한은 백업으로 이전되지 않습니다</string>
     <string name="txt_0597">앱이 포그라운드에 있는 동안 화면을 켜 둡니다. 수동 설정이 필요 없습니다</string>
     <string name="txt_0598">음정이 안정되었습니다</string>
+    <string name="txt_0599">꺼짐</string>
 </resources>

@@ -138,11 +138,15 @@ def add(k):
         seen.add(k); keys.append(k)
 for lang_map in dict_seg.values():
     for k in lang_map: add(k)
+# Keep the original resource IDs when appending new shared status labels.
+late_keys = ["未启用"]
 for lang_map in supp_by_lang.values():
-    for k in lang_map: add(k)
+    for k in lang_map:
+        if k not in late_keys: add(k)
 for k in data.get("prefixes", []): add(k)
 for k in stray: add(k)
 for k in EXTRA_ANDROID: add(k)
+for k in late_keys: add(k)
 
 # Web-only WeChat, browser permission and split beat-label strings have no native callers.
 WEB_ONLY = set([

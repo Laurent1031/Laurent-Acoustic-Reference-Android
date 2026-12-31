@@ -581,6 +581,7 @@ object L10nStrings {
         "备份包含全部设置（含调音触觉）；系统权限不随备份迁移" to R.string.txt_0596,
         "应用在前台时保持屏幕常亮，无需手动设置" to R.string.txt_0597,
         "音高已稳定" to R.string.txt_0598,
+        "未启用" to R.string.txt_0599,
         "中音薩克斯" to R.string.txt_0116,
         "高音薩克斯" to R.string.txt_0117,
         "次中音薩克斯" to R.string.txt_0118,

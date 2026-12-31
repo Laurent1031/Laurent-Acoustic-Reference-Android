@@ -17,7 +17,7 @@ android {
         targetSdk = 35 // TODO 定稿
         // versionCode 隨 CI run number 遞增，確保系統認新版可覆蓋安裝；本地/無環境變量時為 1
         versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1)
-        versionName = "1.0.5"
+        versionName = "1.0.6"
 
         externalNativeBuild {
             cmake {

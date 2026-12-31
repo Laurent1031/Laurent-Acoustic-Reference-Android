@@ -45,6 +45,6 @@ jobs:
           sha256sum "$asset"
           gh release create "v$VERSION" "$asset" --prerelease --target "$SOURCE_SHA" \
             --title "LAURENT · Android $VERSION" \
-            --notes "玻璃高光随触点移动，指针与频闪支持滑动预览和松手确认。准音连续稳定 650 毫秒后显示勾选标记。修正调速取消手势，统一拍点光圈和推子反馈。适用于 Android 10 及以上。采用项目原有调试签名，仅供测试。已通过音频回归测试、签名检查和 64 位原生库 16 KB 对齐检查。 尚未完成真机验收。
+            --notes "玻璃高光随触点移动，指针与频闪支持滑动预览和松手确认。准音连续稳定 650 毫秒后显示勾选标记。修正调速取消手势，统一拍点光圈和推子反馈。修正六档速度预设和渐速状态的多语言显示。适用于 Android 10 及以上。采用项目原有调试签名，仅供测试。已通过音频回归测试、签名检查和 64 位原生库 16 KB 对齐检查。 尚未完成真机验收。
 
           [构建与测试记录](https://github.com/$GH_REPO/actions/runs/$RUN_ID)"

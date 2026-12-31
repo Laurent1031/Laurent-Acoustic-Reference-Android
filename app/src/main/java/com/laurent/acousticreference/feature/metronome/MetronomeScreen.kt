@@ -1017,7 +1017,7 @@ private fun TempoPresetRow(viewModel: MetronomeViewModel, state: MetronomeUiStat
                     onClick = { viewModel.setBpm(bpm) },
                     label = {
                         Text(
-                            L10n.t(name) + " $bpm", fontSize = 13.sp,
+                            L10n.t(MetronomeSettings.tempoPresetKey(bpm, name)), fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1, softWrap = false,
                         )
@@ -1109,7 +1109,7 @@ private fun BentoGrid(
             value = if (state.rampState.active) {
                 "${state.rampState.from} → ${state.rampState.to}"
             } else {
-                L10n.t("关闭")
+                L10n.t("未启用")
             },
             compact = compact,
         ) { onPanel(MetroPanel.RAMP) }

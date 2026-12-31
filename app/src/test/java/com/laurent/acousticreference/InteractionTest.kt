@@ -1,5 +1,7 @@
 package com.laurent.acousticreference
 
+import com.laurent.acousticreference.data.L10nStrings
+import com.laurent.acousticreference.feature.metronome.MetronomeSettings
 import com.laurent.acousticreference.feature.metronome.HoldRepeater
 import com.laurent.acousticreference.feature.metronome.beatEnvelope
 import com.laurent.acousticreference.feature.tuner.PitchHold
@@ -8,6 +10,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class InteractionTest {
+    @Test fun everyTempoChipHasALocalizedLabel() {
+        for ((bpm, name) in MetronomeSettings.tempoPresets) {
+            val key = MetronomeSettings.tempoPresetKey(bpm, name)
+            assertTrue(key, L10nStrings.RES_ID.containsKey(key))
+        }
+        assertTrue(L10nStrings.RES_ID.containsKey("未启用"))
+    }
+
     @Test fun lockRequiresOneContinuousPitch() {
         val hold = PitchHold()
         for (time in listOf(0.0, 0.21, 0.45, 0.649)) assertFalse(hold.update(69, time))
