@@ -1,6 +1,26 @@
 package com.laurent.acousticreference.feature.tuner
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import com.laurent.acousticreference.ui.components.glassFeedback
+import com.laurent.acousticreference.ui.components.motionEnabled
+import kotlin.math.roundToInt
 import androidx.compose.foundation.background
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,11 +44,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -48,7 +64,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.laurent.acousticreference.data.L10n
 import com.laurent.acousticreference.ui.components.GlassBackdropHost
-import com.laurent.acousticreference.ui.components.GlassStrength
 import com.laurent.acousticreference.ui.components.LaurentGlassSurface
 import com.laurent.acousticreference.ui.components.PitchTraceView
 import com.laurent.acousticreference.ui.components.TunerGauge
@@ -100,6 +115,15 @@ fun TunerScreen(
 ) {
     val palette = LocalTunerPalette.current
     val glassTier = remember { defaultGlassTier() }
+    val haptics = LocalHapticFeedback.current
+    if (viewModel.hapticsOn && viewModel.tuningHapticsOn) {
+        val locked by rememberSlice(viewModel) { it.noteLocked }
+        var previous by remember(viewModel) { mutableStateOf(locked) }
+        LaunchedEffect(locked) {
+            if (locked && !previous) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            previous = locked
+        }
+    }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight
@@ -421,7 +445,8 @@ private fun MicButtonRow(
     ) {
         Button(
             onClick = onMicToggle ?: { viewModel.setMicActive(!micActive) },
-            modifier = Modifier.fillMaxWidth().heightIn(min = minHeight),
+            modifier = Modifier.fillMaxWidth().heightIn(min = minHeight)
+                .glassFeedback(RoundedCornerShape(18.dp)),
             shape = RoundedCornerShape(18.dp),
         ) {
             if (micActive) {
@@ -472,24 +497,30 @@ private fun DisplayArea(
             contentAlignment = Alignment.Center,
         ) {
             val frame = slice.frame
-            when (slice.displayMode) {
-                TunerDisplayMode.Needle -> TunerGauge(
-                    cents = frame?.cents ?: 0.0,
-                    trail1Cents = frame?.trail1Cents ?: 0.0,
-                    trail2Cents = frame?.trail2Cents ?: 0.0,
-                    ghostCents = slice.ghostCents,
-                    ghostStartTimeSeconds = slice.ghostStartTimeSeconds,
-                    micActive = slice.micActive,
-                    inTune = slice.isInTune,
-                    tolerance = viewModel.tolerance,
-                    modifier = Modifier.fillMaxHeight(),
-                )
-                TunerDisplayMode.Strobe -> TunerStrobe(
-                    strobe = frame?.strobe ?: StrobeState(),
-                    micActive = slice.micActive,
-                    inTune = slice.isInTune,
-                    modifier = Modifier.fillMaxHeight(),
-                )
+            Crossfade(
+                targetState = slice.displayMode,
+                animationSpec = tween(if (motionEnabled()) 140 else 0),
+                label = "Tuner display",
+            ) { mode ->
+                when (mode) {
+                    TunerDisplayMode.Needle -> TunerGauge(
+                        cents = frame?.cents ?: 0.0,
+                        trail1Cents = frame?.trail1Cents ?: 0.0,
+                        trail2Cents = frame?.trail2Cents ?: 0.0,
+                        ghostCents = slice.ghostCents,
+                        ghostStartTimeSeconds = slice.ghostStartTimeSeconds,
+                        micActive = slice.micActive,
+                        inTune = slice.isInTune,
+                        tolerance = viewModel.tolerance,
+                        modifier = Modifier.fillMaxHeight(),
+                    )
+                    TunerDisplayMode.Strobe -> TunerStrobe(
+                        strobe = frame?.strobe ?: StrobeState(),
+                        micActive = slice.micActive,
+                        inTune = slice.isInTune,
+                        modifier = Modifier.fillMaxHeight(),
+                    )
+                }
             }
             // 削波警示覆蓋（瞬時警示、母本同義；唯一允許的顯示區覆蓋）。
             if (slice.clipWarning) {
@@ -519,29 +550,79 @@ private fun DisplayArea(
     }
 }
 
-/** 顯示模式分段：Material 3 Segmented Button（規格 §3.1 定版對應物），順序［指針｜頻閃］。 */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Drag the lens without changing the measurement mode until release. */
 @Composable
 private fun DisplayModeToggle(viewModel: TunerViewModel, modifier: Modifier = Modifier) {
-    val displayMode by rememberSlice(viewModel) { it.displayMode }
+    val selected by rememberSlice(viewModel) { it.displayMode }
+    val palette = LocalTunerPalette.current
+    val haptic = LocalHapticFeedback.current
+    val motion = motionEnabled()
     val modes = TunerDisplayMode.entries
-    SingleChoiceSegmentedButtonRow(modifier = modifier) {
-        modes.forEachIndexed { index, mode ->
-            SegmentedButton(
-                selected = displayMode == mode,
-                onClick = { viewModel.setDisplayMode(mode) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
-                icon = {},
-                modifier = Modifier.heightIn(min = 48.dp),
-                label = {
-                    Text(
-                        text = if (mode == TunerDisplayMode.Needle) L10n.t("指针") else L10n.t("频闪"),
-                        maxLines = 1, softWrap = false,
-                        autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 12.sp),
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
+    var preview by remember(viewModel) { mutableStateOf<Float?>(null) }
+    val commit: (TunerDisplayMode) -> Unit = { mode ->
+        if (mode != viewModel.uiState.value.displayMode) {
+            viewModel.setDisplayMode(mode)
+            if (viewModel.hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+        }
+    }
+    LaurentGlassSurface(
+        shape = CircleShape,
+        compactLens = true,
+        modifier = modifier.width(166.dp).height(48.dp).glassFeedback(CircleShape, depress = false),
+    ) {
+        Box(Modifier.fillMaxSize().pointerInput(viewModel, haptic) {
+            fun fraction(x: Float) = (x * 2f / size.width.coerceAtLeast(1) - 0.5f).coerceIn(0f, 1f)
+            try {
+                detectHorizontalDragGestures(
+                    onDragStart = { preview = fraction(it.x) },
+                    onHorizontalDrag = { change, _ ->
+                        val y = change.position.y
+                        preview = if (y in -12.dp.toPx()..size.height + 12.dp.toPx())
+                            fraction(change.position.x) else null
+                    },
+                    onDragEnd = {
+                        preview?.let { commit(modes[it.roundToInt()]) }
+                        preview = null
+                    },
+                    onDragCancel = { preview = null },
+                )
+            } finally {
+                preview = null
+            }
+        }) {
+            val target = preview ?: selected.ordinal.toFloat()
+            val position = animateFloatAsState(
+                target, animationSpec = if (preview == null && motion) spring(0.83f, 490f) else tween(0),
+                label = "Mode lens",
             )
+            val sheen = if (palette.isPit) palette.accent else Color.White
+            Box(Modifier.fillMaxWidth(0.5f).fillMaxHeight()
+                .graphicsLayer { translationX = (preview ?: position.value) * size.width }
+                .padding(4.dp)
+                .background(Brush.verticalGradient(listOf(
+                    palette.accent.copy(alpha = if (palette.isDark) 0.35f else 0.19f),
+                    palette.accent.copy(alpha = if (palette.isDark) 0.19f else 0.09f),
+                )), CircleShape)
+                .border(1.dp, Brush.verticalGradient(listOf(sheen.copy(alpha = 0.43f),
+                    palette.accent.copy(alpha = 0.26f))), CircleShape))
+            Row(Modifier.fillMaxSize().selectableGroup()) {
+                modes.forEachIndexed { index, mode ->
+                    val active = index == target.roundToInt()
+                    Box(Modifier.weight(1f).fillMaxHeight().selectable(
+                        selected = mode == selected, role = Role.Tab, onClick = { commit(mode) },
+                        interactionSource = null, indication = null,
+                    ), contentAlignment = Alignment.Center) {
+                        Text(
+                            if (mode == TunerDisplayMode.Needle) L10n.t("指针") else L10n.t("频闪"),
+                            color = if (active) palette.textPrimary else palette.textSecondary,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1, softWrap = false,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp),
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -592,8 +673,24 @@ private fun NoteRow(
                 lineHeight = (octaveSize * 1.15f).sp, color = palette.textSecondary,
                 modifier = Modifier.padding(start = 2.dp, bottom = (noteSize * 0.08f).dp))
         }
-        Box(Modifier.padding(horizontal = 14.dp).width(1.dp).height((noteSize * 0.78f).dp)
-            .background(palette.textMuted.copy(alpha = 0.35f)))
+        Box(Modifier.width(29.dp).height((noteSize * 0.78f).dp), contentAlignment = Alignment.Center) {
+            val motion = motionEnabled()
+            val scale = animateFloatAsState(if (slice.noteLocked) 1f else 0f,
+                animationSpec = if (motion) spring(0.70f, 510f) else tween(0), label = "In tune")
+            if (slice.noteLocked) {
+                androidx.compose.material3.Icon(
+                    androidx.compose.material.icons.Icons.Filled.CheckCircle,
+                    contentDescription = L10n.t("音高已稳定"),
+                    tint = palette.okText,
+                    modifier = Modifier.size(17.dp).graphicsLayer {
+                        scaleX = scale.value
+                        scaleY = scale.value
+                    },
+                )
+            } else {
+                Box(Modifier.width(1.dp).fillMaxHeight().background(palette.textMuted.copy(alpha = 0.35f)))
+            }
+        }
         Column(Modifier.weight(1f)) {
             Text(slice.deviation, style = TextStyle(
                 fontSize = (noteSize * 0.47f).sp, fontWeight = FontWeight.SemiBold,
@@ -634,7 +731,7 @@ private fun DataCard(
 ) {
     LaurentGlassSurface(
         shape = RoundedCornerShape(18.dp),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().glassFeedback(RoundedCornerShape(18.dp), depress = false),
     ) {
         Column(
             modifier = Modifier.padding(if (compact) 8.dp else 10.dp),

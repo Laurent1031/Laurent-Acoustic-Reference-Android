@@ -315,6 +315,8 @@ class AppGraph(
             temperament = featureTemperament,
             justTonicPc = s.justTonicPc,
             toleranceCents = s.toleranceCents,
+            hapticsOn = s.hapticsOn,
+            tuningHapticsOn = s.tuningHapticsOn,
         )
         viewModel.transposition = instrumentsStore.effectiveRange.transposition
         viewModel.instrumentName = instrumentsStore.selectedInstrument.name

@@ -1,5 +1,12 @@
 package com.laurent.acousticreference.app
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import com.laurent.acousticreference.ui.components.motionEnabled
 import android.Manifest
 import android.content.Intent
 import androidx.compose.material.icons.Icons
@@ -242,6 +249,7 @@ private fun AcousticShell(
 
         // 背景層（主題漸層／CUSTOM 色圖）鋪滿全殼，四區共用；
         // Scaffold 透明，導航欄保留 Material 表面色。
+        val motion = motionEnabled()
         val navItems = listOf(
             Triple(Routes.TUNER, TunerIcon, L10n.t("调音")),
             Triple(Routes.METRONOME, MetronomeIcon, L10n.t("节拍器")),
@@ -295,6 +303,16 @@ private fun AcousticShell(
                         NavHost(
                             navController = navController,
                             startDestination = startRoute,
+                            enterTransition = {
+                                if (!motion) EnterTransition.None else {
+                                    val from = navItems.indexOfFirst { it.first == initialState.destination.route }
+                                    val to = navItems.indexOfFirst { it.first == targetState.destination.route }
+                                    fadeIn(tween(185)) + slideInHorizontally(tween(190)) {
+                                        to.compareTo(from) * (it / 32)
+                                    }
+                                }
+                            },
+                            exitTransition = { if (motion) fadeOut(tween(105)) else ExitTransition.None },
                             modifier = Modifier.weight(1f),
                         ) {
                         composable(Routes.TUNER) {
@@ -382,6 +400,7 @@ private fun InterruptionBanner(graph: AppGraph) {
 
 /** 頂層目的地切換：保留各區返回棧與狀態（Material 3 慣例寫法）。 */
 private fun androidx.navigation.NavHostController.navigateTopLevel(route: String) {
+    if (currentDestination?.route == route) return
     navigate(route) {
         popUpTo(graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true

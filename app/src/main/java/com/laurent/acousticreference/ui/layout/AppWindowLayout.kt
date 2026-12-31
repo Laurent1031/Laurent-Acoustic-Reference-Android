@@ -115,14 +115,14 @@ fun rememberAppWindowLayout(): AppWindowLayout {
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current.density
 
-    val sizeDp = remember(activity, configuration, density) {
+    val container = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+    val sizeDp = remember(activity, configuration, density, container) {
         if (activity != null) {
             val bounds = WindowMetricsCalculator.getOrCreate()
                 .computeCurrentWindowMetrics(activity).bounds
             (bounds.width() / density) to (bounds.height() / density)
         } else {
-            configuration.screenWidthDp.toFloat() to
-                configuration.screenHeightDp.toFloat()
+            (container.width / density) to (container.height / density)
         }
     }
 

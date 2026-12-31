@@ -21,29 +21,22 @@ import com.kyant.backdrop.effects.vibrancy
  * 本檔是全 App 唯一直接呼叫 Backdrop API 的地方（§4.6 自封裝紀律：
  * 該庫為單人維護、API 仍在演進，升級時只改本檔）。效果組合：
  * - vibrancy：先提背板飽和，令折射後的色彩不灰（庫方推薦序）
- * - blur(12dp)：取樣柔化（局部折射用小半徑，與 Haze 的大面積
- *   模糊分工，見規格 §4.6）
- * - lens(24dp, 48dp)：邊緣折射（refractionHeight／refractionAmount）
- * - onDrawSurface：鋪一層 palette.glassTint 作可讀性 scrim，
- *   alpha 由 GlassStrength 給（玻璃強度設定語義）
- *
- * 需 API 33+（AGSL RuntimeShader）；檔位判定在 GlassSurface.kt，
- * 本檔不重複判定。未編譯驗證：effects 內的 dp 換算依賴
- * BackdropEffectScope 的 Density 接收者，定稿編譯時須核對
- * 2.0.x 的確切簽名（見產出說明未決問題）。
+ * The selector has a 48dp track. Reserve a flat center for its type and
+ * keep the deep refraction for large cards.
  */
 @Composable
 internal fun LiquidGlassSurface(
     backdrop: Backdrop,
+    compact: Boolean,
     shape: Shape,
     tint: Color,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val density = LocalDensity.current
-    val blurPx = with(density) { 12.dp.toPx() }
-    val lensHeightPx = with(density) { 24.dp.toPx() }
-    val lensAmountPx = with(density) { 48.dp.toPx() }
+    val blurPx = with(density) { (if (compact) 7.dp else 12.dp).toPx() }
+    val lensHeightPx = with(density) { (if (compact) 9.dp else 24.dp).toPx() }
+    val lensAmountPx = with(density) { (if (compact) 15.dp else 48.dp).toPx() }
     Box(
         modifier = modifier.drawBackdrop(
             backdrop = backdrop,

@@ -67,6 +67,8 @@ class TunerViewModel(
     private val temperament: Temperament = Temperament.Equal,
     private val justTonicPc: Int = 0,
     private val toleranceCents: Double = 3.0,
+    val hapticsOn: Boolean = true,
+    val tuningHapticsOn: Boolean = true,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TunerUiState())
@@ -94,6 +96,7 @@ class TunerViewModel(
     /** 無訊號計時（開麥後 1.6 s 未見訊號自報；不依賴幀到達）。 */
     private var noSignalJob: Job? = null
     private var lastStableCents: Double = 0.0
+    private val pitchHold = PitchHold()
     private var wasStable: Boolean = false
 
     init {
@@ -103,6 +106,8 @@ class TunerViewModel(
     }
 
     fun setMicActive(active: Boolean) {
+        if (active && _uiState.value.micActive) return
+        pitchHold.reset()
         if (active) {
             micStartedAtSeconds = System.nanoTime() / 1e9
             sawSignal = false
@@ -184,7 +189,8 @@ class TunerViewModel(
         if (reading == null || !current.micActive) return // 停麥後遲到幀不復活讀數。
         val freq = reading.frequency
         val targetMidi = reading.targetMidi
-        val hasSignal = freq != null && targetMidi != null && reading.strobe.hasSignal
+        val hasSignal = freq != null && freq.isFinite() && freq > 0 && reading.cents.isFinite() &&
+            targetMidi != null && reading.strobe.hasSignal
 
         // 無訊號自報（S-1）：開麥後 1.5 s 內未見任何有效幀。
         if (hasSignal) lastPitchTime = reading.timeSeconds
@@ -206,7 +212,9 @@ class TunerViewModel(
         var ghostCents = current.ghostCents
         var ghostStart = current.ghostStartTimeSeconds
         val stableNow = hasSignal && reading.isInTune
+        val locked = pitchHold.update(if (stableNow) targetMidi else null, reading.timeSeconds)
         if (stableNow) {
+            ghostCents = null
             lastStableCents = reading.cents
         } else if (wasStable && !stableNow) {
             ghostCents = lastStableCents
@@ -257,7 +265,7 @@ class TunerViewModel(
                 current.frequencyText
             },
             isInTune = stableNow,
-            noteLocked = stableNow,
+            noteLocked = locked,
             clipWarning = reading.clipWarning,
             ghostCents = ghostCents,
             ghostStartTimeSeconds = ghostStart,

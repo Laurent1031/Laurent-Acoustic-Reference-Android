@@ -5,6 +5,7 @@ import com.laurent.acousticreference.data.L10n
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,13 +16,6 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.pow
 
-/** BPM 里程表一柱（母本 .bpm-col 的 pos/vel/targetPos）。 */
-private class OdometerColumn {
-    var pos: Double = 0.0
-    var vel: Double = 0.0
-    var targetPos: Double = 0.0
-}
-
 /** 一次拍點脈衝（母本 strikePulse 的執行期狀態）。 */
 private data class PulseState(
     val startSec: Double = 0.0,
@@ -31,17 +25,10 @@ private data class PulseState(
     val active: Boolean = false,
 )
 
-/**
- * 里程表/推子渲染狀態（對照 iOS DialRenderState 的隔離）：以顯示
- * 幀率發布，只有錶盤/推子子組件觀察，頁面本體不被渲染幀牽動。
- */
-data class DialRenderState(
-    val odoPositions: List<Double> = listOf(0.0, 0.0, 0.0),
-    val odoHundredsBlank: Boolean = true,
-    val faderRatio: Double = 0.0,
-)
+/** Continuous dial and fader share one normalized position. */
+data class DialRenderState(val faderRatio: Double = 0.0)
 
-/** 脈衝渲染狀態（對照 iOS PulseRenderState 的隔離）：只有節拍圓點觀察。 */
+/** 脈衝渲染狀態（對照 iOS PulseRenderState 的隔離）：只有節拍圓點與錶盤觀察。 */
 data class PulseRenderState(
     val value: Double = 0.0,
     val level: Int = 0,
@@ -72,7 +59,7 @@ data class MetronomeUiState(
 /**
  * 節拍器畫面狀態機：逐項對照 iOS `MetronomeViewModel`（其邏輯再對照
  * 母本 metro 區塊）。調度與聲音在 [MetronomePlayer] 背後；動畫量
- * （脈衝包絡、BPM 里程表 spring、推子填充 spring）由顯示時鐘驅動
+ * （脈衝包絡、推子填充 spring）由顯示時鐘驅動
  * （畫面層以 withFrameNanos 呼叫 [displayTick]），公式逐項照母本
  * （spring 360/37.95、子步 1/240、脈衝 attack 立方／decay 2.4 次冪）。
  *
@@ -109,19 +96,19 @@ class MetronomeViewModel(
 
     // 動畫內部狀態（主線程限定：displayTick 與事件回調皆主線程）。
     private var pulse = PulseState()
-    private val odoCols = Array(3) { OdometerColumn() }
-    private var odoValue = 120
-    private var odoSettled = true
+    private val motionWake = Channel<Unit>(Channel.CONFLATED)
+    suspend fun awaitMotion() { motionWake.receive() }
+
     private var fillDisp: Double = 120.0
     private var fillVel: Double = 0.0
     private var fillSettled = true
     private var lastTickTimeSec: Double = Double.NaN
 
-    /** 轉盤/推子/數字拖動中（里程表與填充直跟、繞過 spring）。 */
+    /** 轉盤/推子/數字拖動中（數字與填充直跟、繞過 spring）。 */
     var bpmAdjusting: Boolean = false
         private set
 
-    /** 拖動中的連續 BPM：只餵推子填充；里程表與 settings 只吃取整值。 */
+    /** 拖動中的連續 BPM：只餵推子填充；數字與 settings 只吃取整值。 */
     private var liveAdjustValue: Double? = null
 
     private var tapTimesMs = mutableListOf<Double>()
@@ -133,9 +120,7 @@ class MetronomeViewModel(
     init {
         val loaded = settings
         player.updateSettings(loaded)
-        odoValue = loaded.bpm
         fillDisp = loaded.bpm.toDouble()
-        setOdometerImmediate(loaded.bpm)
         publishFill()
 
         player.onBeatVisual = { event -> handleBeat(event) }
@@ -201,7 +186,7 @@ class MetronomeViewModel(
         if (clamped == MetronomeSettings.BPM_MIN || clamped == settings.bpmMaxNow) {
             haptics.tapNow(12.0)
         }
-        syncBpmRender()
+        syncFillTarget()
     }
 
     fun stepBpm(delta: Int) = setBpm(settings.bpm + delta)
@@ -210,7 +195,7 @@ class MetronomeViewModel(
     private fun applyRemoteBpm(bpm: Int) {
         if (bpm == settings.bpm) return
         mutateSettings { it.copy(bpm = it.clampedBpm(bpm)) }
-        syncBpmRender()
+        syncFillTarget()
     }
 
     /** 拖動 BPM 控件時的 detent 輕震：每變 1、節流 45 ms、3 ms。 */
@@ -226,7 +211,7 @@ class MetronomeViewModel(
 
     /**
      * 拖動看門狗：手勢被系統取消時收尾不觸發，bpmAdjusting 會永久
-     * 停在 true、里程表凍結於小數位置。beginAdjust 起巡檢：
+     * 停在 true、數字凍結於小數位置。beginAdjust 起巡檢：
      * adjusting 期間若 0.35 s 無新拖動值，自動 endAdjust 收斂整數。
      */
     fun beginAdjust(nowSec: Double) {
@@ -250,16 +235,12 @@ class MetronomeViewModel(
         watchdogJob = null
         liveAdjustValue = null
         bpmAdjusting = false
-        syncBpmRender()
+        syncFillTarget()
     }
 
-    /**
-     * 拖動路徑專用：連續值只餵推子填充；settings/引擎/里程表只在
-     * 「取整值跨格」時更新一次（舊版每觸摸事件都 setBpm 是拖動
-     * 卡頓主因）。里程表目標恆為整數：數字落位必須精確整數，
-     * 滾動只是 spring 過渡。
-     */
+    /** Keep the dial continuous but only publish integer changes to the engine. */
     fun setBpmFromDrag(continuous: Double, nowSec: Double) {
+        if (!bpmAdjusting) beginAdjust(nowSec)
         lastDragAtSec = nowSec
         liveAdjustValue = continuous
         val target = continuous.roundToIntCompat()
@@ -475,9 +456,7 @@ class MetronomeViewModel(
         tapTimesMs.clear()
         liveAdjustValue = null
         bpmAdjusting = false
-        odoValue = newSettings.bpm
         fillDisp = newSettings.bpm.toDouble()
-        setOdometerImmediate(newSettings.bpm)
         publishFill()
     }
 
@@ -666,23 +645,21 @@ class MetronomeViewModel(
         // 主拍名義間隔恆 60000/BPM）。
         val beatMs = 60000.0 / event.bpm
         pulse = PulseState(
-            startSec = uptimeSec(),
+            startSec = android.os.SystemClock.uptimeMillis() / 1000.0,
             durationMs = minOf(950.0, maxOf(180.0, beatMs * 0.92)),
             level = event.level, isCountIn = event.isCountIn, active = true)
+        _pulseRender.value = PulseRenderState(1.0, event.level, event.isCountIn)
+        motionWake.trySend(Unit)
     }
 
     // MARK: - 顯示時鐘（畫面層以 withFrameNanos 呼叫；nowSec 為單調時鐘秒）
 
-    private val needsMotion: Boolean
-        get() = pulse.active || !odoSettled || !fillSettled
-
     /** 畫面層據此決定是否繼續幀循環（無動態時停驅動，省電）。 */
-    val isMotionActive: Boolean get() = needsMotion
+    val isMotionActive: Boolean get() = pulse.active || !fillSettled
 
     fun displayTick(nowSec: Double) {
         if (lastTickTimeSec.isNaN()) {
             lastTickTimeSec = nowSec
-            return
         }
         val dt = minOf(0.05, maxOf(0.001, nowSec - lastTickTimeSec))
         lastTickTimeSec = nowSec
@@ -693,86 +670,12 @@ class MetronomeViewModel(
                 pulse = pulse.copy(active = false)
                 _pulseRender.value = _pulseRender.value.copy(value = 0.0)
             } else {
-                val t = elapsedMs / pulse.durationMs
-                // 母本包絡：attack 段三次方入、decay 段 2.4 次冪出。
-                val v = if (t < 0.08) {
-                    1 - (1 - t / 0.08).pow(3)
-                } else {
-                    (1 - t).pow(2.4)
-                }
+                val v = beatEnvelope(elapsedMs, pulse.durationMs)
                 _pulseRender.value = PulseRenderState(
                     value = v, level = pulse.level, isCountIn = pulse.isCountIn)
             }
         }
-        if (!odoSettled) stepOdometer(dt)
         if (!fillSettled) stepFill(dt)
-    }
-
-    // MARK: - 里程表（母本 renderBpmNumber/stepBpmReels）
-
-    private fun syncBpmRender() {
-        syncOdometerTarget()
-        syncFillTarget()
-    }
-
-    private fun syncOdometerTarget() {
-        val v = settings.bpm
-        // 里程表恆以整數 BPM 為目標行 spring 滾動（拖動中亦然）：
-        // 數字落位必須精確是整數本身，滾動只是中途特效。
-        val dir = if (v > odoValue) 1 else if (v < odoValue) -1 else 0
-        odoValue = v
-        val digits = listOf(v / 100, (v / 10) % 10, v % 10)
-        for (c in 0..2) {
-            val cur = ((odoCols[c].targetPos % 10) + 10) % 10
-            var dd = (digits[c] - cur + 15) % 10 - 5
-            if (dd == -5.0 && dir > 0) dd = 5.0
-            odoCols[c].targetPos += dd
-        }
-        odoSettled = false
-        publishOdo()
-    }
-
-    private fun setOdometerImmediate(v: Int) {
-        val digits = listOf(v / 100, (v / 10) % 10, v % 10)
-        for (c in 0..2) {
-            odoCols[c].pos = digits[c].toDouble()
-            odoCols[c].targetPos = digits[c].toDouble()
-            odoCols[c].vel = 0.0
-        }
-        odoValue = v
-        odoSettled = true
-        publishOdo()
-    }
-
-    private fun stepOdometer(dt: Double) {
-        var settled = true
-        val steps = maxOf(1, ceil(dt / (1.0 / 240.0)).toInt())
-        val h = dt / steps
-        for (c in 0..2) {
-            repeat(steps) {
-                val d = odoCols[c].targetPos - odoCols[c].pos
-                val acc = d * 360 - odoCols[c].vel * 37.95
-                odoCols[c].vel += acc * h
-                odoCols[c].pos += odoCols[c].vel * h
-            }
-            val d = odoCols[c].targetPos - odoCols[c].pos
-            if (abs(d) > 0.002 || abs(odoCols[c].vel) > 0.02) settled = false
-        }
-        if (settled) {
-            for (c in 0..2) {
-                odoCols[c].pos = odoCols[c].targetPos
-                odoCols[c].vel = 0.0
-            }
-            odoSettled = true
-        }
-        publishOdo()
-    }
-
-    private fun publishOdo() {
-        _dial.value = _dial.value.copy(
-            odoPositions = odoCols.map { col -> ((col.pos % 10) + 10) % 10 },
-            odoHundredsBlank = settings.bpm < 100,
-        )
     }
 
     // MARK: - 推子填充 spring（母本 stepFaderFill，同組參數）
@@ -785,6 +688,7 @@ class MetronomeViewModel(
             publishFill()
         } else {
             fillSettled = false
+            motionWake.trySend(Unit)
         }
     }
 
@@ -867,4 +771,11 @@ class MetronomeViewModel(
 
     private fun Double.roundToIntCompat(): Int =
         kotlin.math.floor(this + 0.5).toInt()
+}
+
+
+// A frame timestamp can predate the callback in the same vsync.
+internal fun beatEnvelope(elapsedMs: Double, durationMs: Double): Double {
+    if (durationMs <= 0.0 || !elapsedMs.isFinite()) return 0.0
+    return (1.0 - (elapsedMs / durationMs).coerceIn(0.0, 1.0)).pow(2.4)
 }

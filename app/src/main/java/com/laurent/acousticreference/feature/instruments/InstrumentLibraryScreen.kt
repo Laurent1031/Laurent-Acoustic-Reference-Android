@@ -86,8 +86,8 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun InstrumentLibraryScreen(
     viewModel: InstrumentLibraryViewModel,
-    onSelected: (Instrument) -> Unit = {},
     modifier: Modifier = Modifier,
+    onSelected: (Instrument) -> Unit = {},
     windowLayout: AppWindowLayout = AppWindowLayout.Compact,
 ) {
     val storeState by viewModel.store.state.collectAsStateWithLifecycle()

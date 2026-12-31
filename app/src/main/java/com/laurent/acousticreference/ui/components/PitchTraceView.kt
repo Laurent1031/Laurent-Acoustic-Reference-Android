@@ -63,9 +63,9 @@ fun PitchTraceView(
     frozen: Boolean,
     micActive: Boolean,
     badgeText: String,
-    pageVisible: Boolean = true,
     onTap: () -> Unit,
     modifier: Modifier = Modifier,
+    pageVisible: Boolean = true,
 ) {
     val palette = LocalTunerPalette.current
     val shape = RoundedCornerShape(14.dp)
@@ -74,8 +74,9 @@ fun PitchTraceView(
     // 數據時例外，保留定格軌跡供讀數。
     val hasSignal = micActive || (frozen && samples.any { it.cents != null })
     var idleTimeSeconds by remember { mutableDoubleStateOf(0.0) }
-    LaunchedEffect(hasSignal, pageVisible) {
-        if (hasSignal || !pageVisible) return@LaunchedEffect
+    val motion = motionEnabled()
+    LaunchedEffect(hasSignal, pageVisible, motion) {
+        if (hasSignal || !pageVisible || !motion) return@LaunchedEffect
         // 25Hz 計時器驅動，不以顯示幀率空轉（省電）。
         while (true) {
             idleTimeSeconds = (System.nanoTime() / 40_000_000L) * 0.04
@@ -218,13 +219,14 @@ private fun DrawScope.drawTrace(
         }
         segmentCount = 0
     }
+    val span = (w - 6.dp.toPx()).coerceAtLeast(0f)
     for (s in samples) {
         val c = s.cents
         if (c == null || !c.isFinite()) {
             flush()
             continue
         }
-        val x = w - ((tEnd - s.timeSeconds) / TRACE_SPAN_SECONDS).toFloat() * w
+        val x = span - ((tEnd - s.timeSeconds) / TRACE_SPAN_SECONDS).toFloat() * span
         if (x < -4f) continue
         lastValid = s
         val px = maxOf(0f, x)
@@ -244,12 +246,11 @@ private fun DrawScope.drawTrace(
     val newest = lastValid
     if (newest != null) {
         val c = newest.cents!!
-        val x = w - ((tEnd - newest.timeSeconds) / TRACE_SPAN_SECONDS).toFloat() * w
-        drawCircle(
-            color = if (abs(c) <= tolerance) palette.ok else palette.accent,
-            radius = 2.8f,
-            center = Offset(maxOf(0f, x), yFor(c, h)),
-        )
+        val x = span - ((tEnd - newest.timeSeconds) / TRACE_SPAN_SECONDS).toFloat() * span
+        val ink = if (abs(c) <= tolerance) palette.ok else palette.accent
+        val point = Offset(maxOf(0f, x), yFor(c, h))
+        drawCircle(ink.copy(alpha = 0.18f), 5.5.dp.toPx(), point)
+        drawCircle(ink, 2.4.dp.toPx(), point)
     }
 }
 

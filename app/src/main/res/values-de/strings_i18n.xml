@@ -572,4 +572,5 @@
     <string name="txt_0595">Audio wird von einer anderen App verwendet. Die Wiedergabe ist pausiert und wird automatisch fortgesetzt</string>
     <string name="txt_0596">Das Backup enthält alle Einstellungen (einschließlich Stimm-Haptik); Systemberechtigungen werden nicht mit dem Backup übertragen</string>
     <string name="txt_0597">Hält den Bildschirm eingeschaltet, solange die App im Vordergrund ist; keine manuelle Einstellung nötig</string>
+    <string name="txt_0598">Ton stabil und richtig gestimmt</string>
 </resources>

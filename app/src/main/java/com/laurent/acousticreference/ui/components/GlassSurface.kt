@@ -129,6 +129,7 @@ fun LaurentGlassSurface(
     modifier: Modifier = Modifier,
     tier: GlassTier = LocalGlassTier.current,
     strength: GlassStrength = LocalGlassStrength.current,
+    compactLens: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val palette = LocalTunerPalette.current
@@ -138,6 +139,7 @@ fun LaurentGlassSurface(
             if (backdrop != null) {
                 LiquidGlassSurface(
                     backdrop = backdrop,
+                    compact = compactLens,
                     shape = shape,
                     tint = palette.glassTint.copy(alpha = strength.tintAlpha),
                     modifier = modifier,

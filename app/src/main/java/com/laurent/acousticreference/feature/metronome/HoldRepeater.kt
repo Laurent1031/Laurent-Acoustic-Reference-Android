@@ -45,10 +45,15 @@ class HoldRepeater(private val scope: CoroutineScope) {
     }
 
     fun pressEnded(action: () -> Unit) {
+        val tap = isPressing && !fired
+        cancel()
+        if (tap) action()
+    }
+
+    fun cancel() {
         isPressing = false
         job?.cancel()
         job = null
-        if (!fired) action()
         fired = false
     }
 

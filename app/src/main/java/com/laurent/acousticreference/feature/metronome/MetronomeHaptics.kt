@@ -13,7 +13,7 @@ import kotlin.math.roundToInt
  * 能力分級降級，**不因降級改動節拍時序**——分級只影響觸感質地，
  * 拍點時刻由調度核心的目標時刻決定（見 [MetronomeScheduler]）。
  *
- * - T3：primitives 編排（API 30+ 且設備支持）——強度/銳度語義最接近
+ * - T3：primitives 編排（API 31+ 且設備支持）——強度/銳度語義最接近
  *   iOS HapticPatternTable 的 (intensity, sharpness) 參數對。
  * - T2：振幅控制波形（hasAmplitudeControl）——以振幅近似 intensity，
  *   銳度以時長近似（高銳度 = 更短）。
@@ -168,9 +168,9 @@ class VibratorBeatHaptics(
                 v.vibrate(VibrationEffect.createOneShot(durationMs, amplitude))
             }
             HapticTier.T3 -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     // primitives：CLICK 近似高銳度短點、THUD 近似低銳度
-                    // 沉厚（API 30 原語集）；強度以 scale 傳遞。
+                    // 沉厚（API 31 原語集）；強度以 scale 傳遞。
                     val primitive = if (t.sharpness <= 0.4f) {
                         VibrationEffect.Composition.PRIMITIVE_THUD
                     } else {
@@ -191,12 +191,12 @@ class VibratorBeatHaptics(
     companion object {
         /**
          * 能力查詢建議檔位（設備檔案未命中時的通用檔起點）：
-         * API 30+ 且支持 primitives → T3；有振幅控制 → T2；
+         * API 31+ 且支持 primitives → T3；有振幅控制 → T2；
          * 有馬達 → T1；無馬達 → T0。
          */
         fun probeTier(vibrator: Vibrator?): HapticTier {
             if (vibrator == null || !vibrator.hasVibrator()) return HapticTier.T0
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 val supported = vibrator.arePrimitivesSupported(
                     VibrationEffect.Composition.PRIMITIVE_CLICK,
                     VibrationEffect.Composition.PRIMITIVE_THUD,
