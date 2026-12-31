@@ -115,8 +115,12 @@ class SettingsViewModel(
     fun setLanguage(language: AppLanguage) =
         repository.update { it.copy(language = language) }
 
-    fun setTheme(theme: AppTheme) =
+    private var imageLoad: kotlinx.coroutines.Job? = null
+
+    fun setTheme(theme: AppTheme) {
+        if (theme != AppTheme.CUSTOM) imageLoad?.cancel()
         repository.update { it.copy(themePreference = theme) }
+    }
 
     /** Material You 動態取色開關（預設開；關回品牌藍，判讀信號色恆不參與）。 */
     fun setDynamicColor(enabled: Boolean) =
@@ -125,13 +129,20 @@ class SettingsViewModel(
     fun setGlassOpacity(value: Int) =
         repository.update { it.copy(glassOpacity = AppState.clampGlass(value)) }
 
-    fun setCustomBackgroundColor(hex: String) = repository.setCustomBackgroundColor(hex)
+    fun setCustomBackgroundColor(hex: String) {
+        imageLoad?.cancel()
+        repository.setCustomBackgroundColor(hex)
+    }
 
-    fun clearCustomBackground() = repository.clearCustomBackground()
+    fun clearCustomBackground() {
+        imageLoad?.cancel()
+        repository.clearCustomBackground()
+    }
 
     /** 選圖（SAF）結果處理：解碼→長邊 ≤1600 縮放→JPEG 編碼→存圖（比照 iOS 選圖流程的體積控制）。 */
     fun onBackgroundImagePicked(uri: Uri) {
-        viewModelScope.launch {
+        imageLoad?.cancel()
+        imageLoad = viewModelScope.launch {
             val bytes = withContext(Dispatchers.IO) { loadScaledJpeg(uri) } ?: run {
                 _backgroundImageError.value = true
                 return@launch
@@ -271,6 +282,7 @@ class SettingsViewModel(
 
     fun confirmImport() {
         val plan = _pendingImportPlan.value ?: return
+        imageLoad?.cancel()
         repository.applyImport(plan)
         _pendingImportPlan.value = null
         _hasPreImportSnapshot.value = repository.hasPreImportSnapshot
@@ -302,6 +314,7 @@ class SettingsViewModel(
     }
 
     fun restorePreImportSnapshot() {
+        imageLoad?.cancel()
         if (repository.restorePreImportSnapshot()) {
             _hasPreImportSnapshot.value = repository.hasPreImportSnapshot
         }
@@ -311,6 +324,7 @@ class SettingsViewModel(
 
     /** 恢復初始設置。節拍器運行時設定由節拍器側觀察 state 變化自行同步（先停播），不在本類職責。 */
     fun resetToFactoryDefaults() {
+        imageLoad?.cancel()
         repository.resetToFactoryDefaults()
         _currentIcon.value = appIconSwitcher.currentIcon()
         _hasPreImportSnapshot.value = repository.hasPreImportSnapshot

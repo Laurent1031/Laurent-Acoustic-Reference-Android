@@ -6,68 +6,90 @@ import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.ui.semantics.Role
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.laurent.acousticreference.feature.tuner.PitchMath
-import com.laurent.acousticreference.ui.layout.AppWindowLayout
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.laurent.acousticreference.data.AppLanguage
 import com.laurent.acousticreference.data.AppState
 import com.laurent.acousticreference.data.AppTheme
@@ -79,7 +101,14 @@ import com.laurent.acousticreference.data.NoiseGateProfile
 import com.laurent.acousticreference.data.PitchMode
 import com.laurent.acousticreference.data.Temperament
 import com.laurent.acousticreference.data.TunerDisplayMode
+import com.laurent.acousticreference.data.TunerSettings
+import com.laurent.acousticreference.feature.tuner.PitchMath
 import com.laurent.acousticreference.service.OverlayTunerService
+import com.laurent.acousticreference.ui.components.GlassStrength
+import com.laurent.acousticreference.ui.components.LocalGlassStrength
+import com.laurent.acousticreference.ui.components.glassFeedback
+import com.laurent.acousticreference.ui.layout.AppWindowLayout
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 /**
@@ -99,6 +128,7 @@ fun SettingsScreen(
     viewModel: SettingsViewModel,
     modifier: Modifier = Modifier,
     windowLayout: AppWindowLayout = AppWindowLayout.Compact,
+    gridState: LazyGridState = rememberLazyGridState(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val instruments by viewModel.instruments.collectAsStateWithLifecycle()
@@ -124,7 +154,7 @@ fun SettingsScreen(
         }
     }
     var showResetDialog by remember { mutableStateOf(false) }
-    var showColorDialog by remember { mutableStateOf(false) }
+    var showColorDialog by rememberSaveable { mutableStateOf(false) }
 
     val pickBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -218,20 +248,8 @@ fun SettingsScreen(
     // 大屏適配：擴展寬（≥840dp）雙列網格；其餘單列且限寬置中
     // （折疊展開中屏不橫貫全屏）。同一內容 lambda，列數參數化。
     val gridColumns = if (windowLayout.useExpandedColumns) 2 else 1
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(gridColumns),
-        modifier = Modifier
-            // widthIn 須在 fillMaxSize 之前，限寬才生效（反序會被填滿覆蓋）。
-            .widthIn(max = if (gridColumns == 2) 1280.dp else 760.dp)
-            .fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    val opacity = remember(state.glassOpacity) { mutableIntStateOf(AppState.clampGlass(state.glassOpacity)) }
+    SettingsGrid(modifier, gridColumns, gridState, opacity) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             SectionTitle(L10n.t("校音与节拍偏好"))
         }
@@ -419,29 +437,7 @@ fun SettingsScreen(
                     title = L10n.t("外观与背景模式"),
                     sub = L10n.t("界面色彩、文字对比度与玻璃通透度随背景自动适配"),
                 )
-                FlowRow(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    AppTheme.entries.forEach { theme ->
-                        FilterChip(
-                            selected = state.themePreference == theme,
-                            onClick = { viewModel.setTheme(theme) },
-                            label = { Text(L10n.t(theme.displaySourceKey)) },
-                        )
-                    }
-                }
-                SwitchRow(
-                    title = L10n.t("动态取色 · Material You"),
-                    sub = L10n.t("跟随壁纸生成界面色彩；关闭后使用品牌蓝。准音等判读信号色不受影响"),
-                    checked = state.dynamicColorEnabled,
-                    onCheckedChange = { viewModel.setDynamicColor(it) },
-                )
-                GlassOpacityRow(
-                    value = state.glassOpacity,
-                    onCommit = { viewModel.setGlassOpacity(it) },
-                )
+                ThemeOptions(state.themePreference, viewModel::setTheme)
                 if (state.themePreference == AppTheme.CUSTOM) {
                     BackgroundControls(
                         state = state,
@@ -449,7 +445,15 @@ fun SettingsScreen(
                         onPickImage = { pickImageLauncher.launch(arrayOf("image/*")) },
                         onClear = { viewModel.clearCustomBackground() },
                     )
+                } else if (state.themePreference != AppTheme.PIT && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    SwitchRow(
+                        title = L10n.t("动态取色 · Material You"),
+                        sub = L10n.t("跟随壁纸生成界面色彩；关闭后使用品牌蓝。准音等判读信号色不受影响"),
+                        checked = state.dynamicColorEnabled,
+                        onCheckedChange = { viewModel.setDynamicColor(it) },
+                    )
                 }
+                GlassOpacityRow(opacity, viewModel::setGlassOpacity)
             }
         }
 
@@ -608,7 +612,6 @@ fun SettingsScreen(
             }
         }
     }
-    }
 
     // MARK: 選擇器彈出層（ModalBottomSheet，規格書 §3.1）
     when (openSheet) {
@@ -714,6 +717,7 @@ fun SettingsScreen(
 
     if (showColorDialog) {
         BackgroundColorDialog(
+            initial = state.bgColor,
             onDismiss = { showColorDialog = false },
             onPick = { hex ->
                 viewModel.setCustomBackgroundColor(hex)
@@ -792,6 +796,30 @@ private fun trimNumber(value: Double): String =
 // MARK: - 行組件（Material 3 原生：ListItem 家族）
 
 @Composable
+private fun SettingsGrid(
+    modifier: Modifier,
+    columns: Int,
+    gridState: LazyGridState,
+    opacity: MutableIntState,
+    content: LazyGridScope.() -> Unit,
+) {
+    // Preview only in this grid during a drag. The repository receives one write on release.
+    CompositionLocalProvider(LocalGlassStrength provides GlassStrength(opacity.intValue)) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(columns),
+                state = gridState,
+                modifier = Modifier.widthIn(max = if (columns == 2) 1280.dp else 760.dp).fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                content = content,
+            )
+        }
+    }
+}
+
+@Composable
 private fun SectionTitle(text: String) {
     Text(
         text = text,
@@ -805,9 +833,11 @@ private fun SectionTitle(text: String) {
 @Composable
 private fun SettingsCard(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Card(
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = LocalGlassStrength.current.tintAlpha),
+            contentColor = MaterialTheme.colorScheme.onSurface,
         ),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -818,11 +848,12 @@ private fun SettingsCard(content: @Composable androidx.compose.foundation.layout
 
 @Composable
 private fun LabelRow(title: String, sub: String?) {
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = sub?.let { { Text(it) } },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-    )
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (sub != null) Text(sub, style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }
 
 @Composable
@@ -836,7 +867,7 @@ private fun SwitchRow(
     // 輔助技術讀到兩個開關、點按可能雙重觸發）：整列 toggleable
     // 承載 Role.Switch，Switch 本體 onCheckedChange=null 只作視覺。
     ListItem(
-        headlineContent = { Text(title) },
+        headlineContent = { Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold) },
         supportingContent = sub?.let { { Text(it) } },
         trailingContent = { Switch(checked = checked, onCheckedChange = null) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -850,6 +881,7 @@ private fun SwitchRow(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PickerRow(
     title: String,
@@ -857,24 +889,55 @@ private fun PickerRow(
     valueLabel: String,
     onClick: () -> Unit,
 ) {
-    ListItem(
-        headlineContent = { Text(title) },
-        supportingContent = sub?.let { { Text(it) } },
-        trailingContent = {
-            Text(
-                text = valueLabel,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 132.dp),
-            )
-        },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier
-            .heightIn(min = 48.dp)
-            .clickable(onClick = onClick),
-    )
+    Column(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(end = 10.dp))
+            Text(valueLabel, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        }
+        if (sub != null) Text(sub, style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ThemeOptions(selected: AppTheme, onSelect: (AppTheme) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val columns = if (LocalDensity.current.fontScale >= 1.4f) 2 else 3
+        AppTheme.entries.chunked(columns).forEach { themes ->
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                themes.forEach { theme ->
+                    val active = theme == selected
+                    Box(
+                        Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
+                            .clip(shape)
+                            .background(if (active) scheme.primary else scheme.onSurface.copy(alpha = 0.07f))
+                            .glassFeedback(shape)
+                            .selectable(active, role = Role.RadioButton, onClick = { onSelect(theme) })
+                            .padding(6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(L10n.t(theme.displaySourceKey), style = MaterialTheme.typography.labelLarge,
+                            color = if (active) scheme.onPrimary else scheme.onSurface,
+                            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -885,86 +948,118 @@ private fun <T> SegmentedRow(
     selected: T,
     onSelect: (T) -> Unit,
 ) {
-    Column {
-        LabelRow(title = title, sub = sub)
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-        ) {
-            options.forEachIndexed { index, (value, label) ->
-                SegmentedButton(
-                    selected = value == selected,
-                    onClick = { onSelect(value) },
-                    shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp),
-                ) { Text(label, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+    LabelRow(title, sub)
+    val scheme = MaterialTheme.colorScheme
+    val labelStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+    val detailStyle = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
+    val measurer = rememberTextMeasurer()
+    val labels = options.map { (value, label) ->
+        when (value) {
+            is DampingProfile -> label.replaceFirst(" ", "\n")
+            is Double -> label.replaceFirst(" ±", "\n±")
+            else -> label
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        // Measure the translated labels at the user's actual font scale, including imported tolerances.
+        val cellWidth = (constraints.maxWidth - with(LocalDensity.current) { 8.dp.roundToPx() }) / options.size
+        val stacked = labels.any { label ->
+            label.lines().mapIndexed { index, part ->
+                measurer.measure(part, if (index == 0) labelStyle else detailStyle).size.width
+            }.max() + with(LocalDensity.current) { 10.dp.roundToPx() } > cellWidth
+        }
+        val track = Modifier.fillMaxWidth().selectableGroup()
+            .background(scheme.onSurface.copy(alpha = 0.075f), RoundedCornerShape(18.dp))
+            .padding(4.dp)
+        @Composable
+        fun option(index: Int, modifier: Modifier) {
+            val value = options[index].first
+            val active = value == selected
+            val shape = RoundedCornerShape(14.dp)
+            val textColor = if (active) scheme.onPrimary else scheme.onSurface
+            Box(
+                modifier.heightIn(min = 48.dp).clip(shape)
+                    .background(if (active) scheme.primary else Color.Transparent)
+                    .glassFeedback(shape)
+                    .selectable(active, role = Role.RadioButton, onClick = { onSelect(value) })
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                val label = labels[index]
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(label.substringBefore('\n'), style = labelStyle, color = textColor,
+                        textAlign = TextAlign.Center)
+                    if ('\n' in label) {
+                        Text(label.substringAfter('\n'), style = detailStyle,
+                            color = textColor, textAlign = TextAlign.Center)
+                    }
+                }
             }
         }
-        Spacer(Modifier.height(4.dp))
+        if (stacked) {
+            Column(track) { options.indices.forEach { option(it, Modifier.fillMaxWidth()) } }
+        } else {
+            Row(track.height(IntrinsicSize.Min)) {
+                options.indices.forEach { option(it, Modifier.weight(1f).fillMaxHeight()) }
+            }
+        }
     }
+    Spacer(Modifier.height(6.dp))
 }
 
-/** A4 步進器行：−/+ 步進 0.5 Hz、讀數點擊循環預設 440→442→443（比照 iOS 設定頁）。 */
 @Composable
 private fun A4StepperRow(
     a4: Double,
     onStep: (Double) -> Unit,
     onCyclePreset: () -> Unit,
 ) {
-    ListItem(
-        headlineContent = { Text(L10n.t("默认 A4")) },
-        supportingContent = { Text(L10n.t("与调音页的 A4 步进器同步")) },
-        trailingContent = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = { onStep(-0.5) }) { Text("−") }
-                TextButton(onClick = onCyclePreset) {
-                    Text("A4 = ${String.format(java.util.Locale.US, "%.1f", a4)}")
-                }
-                OutlinedButton(onClick = { onStep(0.5) }) { Text("+") }
-            }
-        },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-    )
+    LabelRow(L10n.t("默认 A4"), L10n.t("与调音页的 A4 步进器同步"))
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.065f), RoundedCornerShape(20.dp))
+            .padding(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        @Composable
+        fun step(symbol: String, delta: Double, enabled: Boolean) {
+            FilledTonalButton(
+                onClick = { onStep(delta) }, enabled = enabled, shape = shape,
+                modifier = Modifier.size(50.dp).glassFeedback(shape)
+                    .semantics { contentDescription = "A4 $symbol 0.5 Hz" },
+                contentPadding = PaddingValues(0.dp),
+            ) { Text(symbol, fontSize = 22.sp, lineHeight = 24.sp) }
+        }
+        step("−", -0.5, a4 > TunerSettings.A4_MIN)
+        TextButton(onClick = onCyclePreset, modifier = Modifier.weight(1f).heightIn(min = 50.dp),
+            contentPadding = PaddingValues(0.dp)) {
+            Text(String.format(java.util.Locale.US, "%.1f Hz", a4),
+                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center)
+        }
+        step("+", 0.5, a4 < TunerSettings.A4_MAX)
+    }
 }
 
-/** 玻璃不透明度：草稿值即時顯示、放手才落盤（避免拖動中高頻寫 DataStore）。 */
 @Composable
-private fun GlassOpacityRow(value: Int, onCommit: (Int) -> Unit) {
-    var draft by remember(value) { mutableFloatStateOf(value.coerceIn(8, 96).toFloat()) }
-    LaunchedEffect(value) { draft = value.coerceIn(8, 96).toFloat() }
-    Column {
-        ListItem(
-            headlineContent = { Text(L10n.t("玻璃不透明度")) },
-            trailingContent = { Text("${draft.toInt()}%") },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+private fun GlassOpacityRow(draft: MutableIntState, onCommit: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        val title = L10n.t("玻璃不透明度")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Text("${draft.intValue}%", style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"))
+        }
+        Slider(
+            value = draft.intValue.toFloat(),
+            onValueChange = { draft.intValue = it.roundToInt() },
+            onValueChangeFinished = { onCommit(draft.intValue) },
+            valueRange = AppState.GLASS_MIN.toFloat()..AppState.GLASS_MAX.toFloat(),
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = title },
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = L10n.t("透明"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Slider(
-                value = draft,
-                onValueChange = { draft = it },
-                onValueChangeFinished = { onCommit(draft.toInt()) },
-                valueRange = 8f..96f,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = L10n.t("不透明"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(L10n.t("透明"), style = MaterialTheme.typography.bodySmall)
+            Text(L10n.t("不透明"), style = MaterialTheme.typography.bodySmall)
         }
     }
 }
@@ -1011,74 +1106,107 @@ private fun BackgroundControls(
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = status,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedButton(onClick = onPickColor) { Text(L10n.t("自选色彩")) }
-            OutlinedButton(onClick = onPickImage) { Text(L10n.t("选择图片")) }
-            if (state.bgKind.isNotEmpty()) {
-                OutlinedButton(onClick = onClear) { Text(L10n.t("清除背景")) }
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (state.bgKind == "color") AppState.parseHexColor(state.bgColor)?.let { ColorSample(it) }
+                Text(status, style = MaterialTheme.typography.bodyMedium)
             }
+            if (state.bgKind.isNotEmpty()) {
+                TextButton(onClick = onClear) { Text(L10n.t("清除背景")) }
+            }
+        }
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalButton(onClick = onPickColor, modifier = Modifier.weight(1f).fillMaxHeight(),
+                contentPadding = PaddingValues(8.dp)) { Text(L10n.t("自选色彩"), textAlign = TextAlign.Center) }
+            OutlinedButton(onClick = onPickImage, modifier = Modifier.weight(1f).fillMaxHeight(),
+                contentPadding = PaddingValues(8.dp)) { Text(L10n.t("选择图片"), textAlign = TextAlign.Center) }
         }
     }
 }
 
-/** 自選色彩對話框：預設色板（Material 慣例的簡化取色；iOS 用系統 ColorPicker，安卓無對應原生組件）。 */
+private val backgroundColors = listOf(
+    "#0A84FF", "#5E5CE6", "#BF5AF2", "#FF375F", "#FF9F0A", "#FFD60A",
+    "#30D158", "#64D2FF", "#1C1C1E", "#2C2C2E", "#48484A", "#F2F2F7",
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BackgroundColorDialog(onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    val palette = listOf(
-        "#0A84FF", "#5E5CE6", "#BF5AF2", "#FF375F", "#FF9F0A", "#FFD60A",
-        "#30D158", "#64D2FF", "#1C1C1E", "#2C2C2E", "#48484A", "#F2F2F7",
-    )
+private fun BackgroundColorDialog(initial: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var input by rememberSaveable(initial) {
+        mutableStateOf(AppState.normalizedColor(initial) ?: backgroundColors.first())
+    }
+    val rgb = AppState.parseHexColor(input)
+    val normalized = AppState.normalizedColor(input)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(L10n.t("自选色彩")) },
         text = {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                palette.forEach { hex ->
-                    // 觸控目標 48dp：clickable 須在 padding 之前，
-                    // 否則命中區被內縮成 36dp；外框 48、內縮 6，
-                    // 色塊視覺維持 36dp。
-                    androidx.compose.foundation.layout.Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clickable { onPick(hex) }
-                            .padding(6.dp),
-                    ) {
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = parseComposeColor(hex),
-                            ),
-                            modifier = Modifier.fillMaxSize(),
-                        ) {}
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it.trim() },
+                    singleLine = true,
+                    label = { Text("#RRGGBB") },
+                    isError = normalized == null,
+                    trailingIcon = {
+                        if (rgb != null) ColorSample(rgb)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().selectableGroup(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    maxItemsInEachRow = 4,
+                ) {
+                    backgroundColors.forEach { hex ->
+                        val selected = normalized == hex
+                        Box(
+                            Modifier.size(48.dp).clip(CircleShape)
+                                .semantics { contentDescription = hex }
+                                .selectable(selected, role = Role.RadioButton, onClick = { input = hex }),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (selected) Box(Modifier.size(44.dp).border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape))
+                            ColorSample(checkNotNull(AppState.parseHexColor(hex)))
+                        }
+                    }
+                }
+                listOf("R", "G", "B").forEachIndexed { index, channel ->
+                    val shift = 16 - index * 8
+                    val value = ((rgb ?: 0) shr shift) and 255
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(channel, style = MaterialTheme.typography.labelLarge)
+                        Slider(
+                            value = value.toFloat(),
+                            valueRange = 0f..255f,
+                            enabled = rgb != null,
+                            onValueChange = { next ->
+                                val bits = (rgb ?: 0) and (255 shl shift).inv()
+                                input = "#%06X".format(java.util.Locale.US, bits or (next.roundToInt() shl shift))
+                            },
+                            modifier = Modifier.weight(1f).semantics { contentDescription = channel },
+                        )
+                        Text(if (rgb == null) "–" else value.toString(),
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                            modifier = Modifier.widthIn(min = 32.dp), textAlign = TextAlign.End)
                     }
                 }
             }
         },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(L10n.t("取消")) }
+        confirmButton = {
+            TextButton(enabled = normalized != null, onClick = { normalized?.let(onPick) }) {
+                Text(L10n.t("保存"))
+            }
         },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(L10n.t("取消")) } },
     )
 }
 
-private fun parseComposeColor(hex: String): Color {
-    val v = hex.removePrefix("#").toLongOrNull(16) ?: return Color.Gray
-    return Color(
-        red = ((v shr 16) and 0xFF).toInt() / 255f,
-        green = ((v shr 8) and 0xFF).toInt() / 255f,
-        blue = (v and 0xFF).toInt() / 255f,
-    )
+@Composable
+private fun ColorSample(rgb: Int) {
+    Box(Modifier.size(34.dp).background(Color(0xFF000000.toInt() or rgb), CircleShape)
+        .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f), CircleShape))
 }
 
 /** 選擇器底部彈出層（ModalBottomSheet＋LazyColumn）。 */

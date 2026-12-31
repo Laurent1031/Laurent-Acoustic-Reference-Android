@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
@@ -41,8 +42,12 @@ internal fun HazeGlassSurface(
             .clip(shape)
             .hazeEffect(
                 state = hazeState,
-                style = HazeMaterials.thin(containerColor = containerColor),
-            ),
+                style = HazeMaterials.thin(containerColor = containerColor.copy(alpha = 1f)),
+            ) {
+                // Preserve the requested tint even when the system disables blur.
+                tints = listOf(HazeTint(containerColor))
+                fallbackTint = HazeTint(containerColor)
+            },
         content = content,
     )
 }

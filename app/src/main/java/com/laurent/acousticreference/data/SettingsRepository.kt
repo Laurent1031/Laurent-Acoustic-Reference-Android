@@ -482,7 +482,8 @@ class SettingsRepository(
 
     /** 設定純色背景並切到自訂模式（母本在 custom 模式內操作背景；入口自動切換）。 */
     fun setCustomBackgroundColor(hex: String) {
-        update { it.copy(bgColor = hex, bgKind = "color", themePreference = AppTheme.CUSTOM) }
+        val color = AppState.normalizedColor(hex) ?: return
+        update { it.copy(bgColor = color, bgKind = "color", themePreference = AppTheme.CUSTOM) }
     }
 
     /** 設定圖片背景並切到自訂模式（data 須已由選圖流程縮放編碼，長邊 ≤1600、JPEG）。 */

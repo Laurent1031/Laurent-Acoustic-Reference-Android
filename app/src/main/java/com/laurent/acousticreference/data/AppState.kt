@@ -72,6 +72,9 @@ data class AppState(
             return s.toIntOrNull(16)
         }
 
+        fun normalizedColor(input: String): String? =
+            parseHexColor(input)?.let { "#%06X".format(java.util.Locale.US, it) }
+
         /**
          * sRGB 相對亮度（WCAG 式，分段線性化後加權；比照 iOS 返修批 4 的修正版，
          * 不用母本的線性加權近似）。黑白字對比交叉點 L ≈ 0.179，閾值取 0.18：

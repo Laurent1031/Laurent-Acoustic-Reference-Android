@@ -43,7 +43,7 @@ value class GlassStrength(val percent: Int) {
     }
 
     /** tint 不透明度：強度越高 tint 越實（iOS glassOpacity 同向語義）。 */
-    val tintAlpha: Float get() = 0.08f + (percent / 100f) * 0.30f
+    val tintAlpha: Float get() = percent / 100f
 
     companion object {
         val Default = GlassStrength(50)
@@ -181,8 +181,8 @@ private fun FallbackGlassSurface(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val palette = LocalTunerPalette.current
-    val topAlpha = strength.tintAlpha + 0.05f
-    val bottomAlpha = (strength.tintAlpha - 0.04f).coerceAtLeast(0.03f)
+    val topAlpha = (strength.tintAlpha + 0.04f).coerceAtMost(1f)
+    val bottomAlpha = (strength.tintAlpha - 0.04f).coerceAtLeast(0f)
     val edgeLight = Color.White
     Box(
         modifier = modifier

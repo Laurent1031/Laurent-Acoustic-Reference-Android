@@ -1,6 +1,10 @@
 package com.laurent.acousticreference.ui.theme
 
 import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import com.laurent.acousticreference.data.AppState
+import com.laurent.acousticreference.data.AppTheme
 import android.os.Build
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -42,6 +46,43 @@ class CustomBackground(
     val imageBytes: ByteArray?,
     val isLight: Boolean,
 )
+
+/** Resolve colour and contrast from the same state snapshot. Missing data follows the system. */
+internal fun resolveCustomBackground(
+    state: AppState,
+    image: ByteArray?,
+    imageIsLight: () -> Boolean,
+): CustomBackground? {
+    if (state.themePreference != AppTheme.CUSTOM) return null
+    return when (state.bgKind) {
+        "color" -> AppState.parseHexColor(state.bgColor)?.let { rgb ->
+            CustomBackground(Color(0xFF000000.toInt() or rgb), null, AppState.hexLuminance(rgb) > 0.179)
+        }
+        "image" -> image?.takeIf { it.isNotEmpty() }?.let { CustomBackground(null, it, imageIsLight()) }
+        else -> null
+    }
+}
+
+/** Keep the chosen RGB unchanged. Move only low-contrast ink towards black or white. */
+internal fun TunerPalette.onCustomColor(bg: Color): TunerPalette {
+    val luminance = bg.luminance()
+    val ink = if (isDark) Color.White else Color.Black
+    fun readable(source: Color, minimum: Float = 4.5f): Color {
+        for (step in 0..10) {
+            val candidate = lerp(source, ink, step / 10f)
+            val value = candidate.luminance()
+            val ratio = (maxOf(luminance, value) + 0.05f) / (minOf(luminance, value) + 0.05f)
+            if (ratio >= minimum) return candidate
+        }
+        return ink
+    }
+    return copy(
+        backgroundTop = bg, backgroundBottom = bg,
+        textPrimary = readable(textPrimary, 7f), textSecondary = readable(textSecondary),
+        textMuted = readable(textMuted), accent = readable(accent),
+        needle = readable(needle, 3f), okText = readable(okText, 3f),
+    )
+}
 
 /** 目前自訂背景（非 CUSTOM 時 null）；TunerBackground 據此繪圖。 */
 val LocalCustomBackground = staticCompositionLocalOf<CustomBackground?> { null }
@@ -225,7 +266,7 @@ fun AcousticReferenceTheme(
             }
             val bg = customBackground?.color
             if (bg != null) {
-                base.copy(backgroundTop = bg, backgroundBottom = bg)
+                remember(base, bg) { base.onCustomColor(bg) }
             } else {
                 base
             }

@@ -81,7 +81,10 @@ import com.laurent.acousticreference.ui.components.LocalGlassStrength
 import com.laurent.acousticreference.ui.layout.AppWindowLayout
 import com.laurent.acousticreference.ui.layout.rememberAppWindowLayout
 import com.laurent.acousticreference.ui.theme.AcousticReferenceTheme
-import com.laurent.acousticreference.ui.theme.CustomBackground
+import com.laurent.acousticreference.ui.theme.resolveCustomBackground
+import com.laurent.acousticreference.ui.theme.LocalTunerPalette
+import androidx.core.view.WindowCompat
+import androidx.compose.runtime.SideEffect
 import com.laurent.acousticreference.ui.theme.ThemePreference
 import com.laurent.acousticreference.ui.theme.TunerBackground
 
@@ -187,25 +190,7 @@ private fun AcousticShell(
     val customBackground = remember(
         appState.themePreference, appState.bgKind, appState.bgColor, bgImageBytes,
     ) {
-        if (appState.themePreference != AppTheme.CUSTOM) {
-            null
-        } else {
-            CustomBackground(
-                color = if (appState.bgKind == "color") {
-                    AppState.parseHexColor(appState.bgColor)?.let { hex ->
-                        Color(
-                            red = ((hex shr 16) and 0xFF) / 255f,
-                            green = ((hex shr 8) and 0xFF) / 255f,
-                            blue = (hex and 0xFF) / 255f,
-                        )
-                    }
-                } else {
-                    null
-                },
-                imageBytes = if (appState.bgKind == "image") bgImageBytes else null,
-                isLight = graph.repository.customBackgroundIsLight,
-            )
-        }
+        resolveCustomBackground(appState, bgImageBytes) { graph.repository.customBackgroundIsLight }
     }
     val windowLayout = rememberAppWindowLayout()
 
@@ -214,6 +199,13 @@ private fun AcousticShell(
         dynamicColor = appState.dynamicColorEnabled,
         customBackground = customBackground,
     ) {
+        val lightBackground = !LocalTunerPalette.current.isDark
+        SideEffect {
+            WindowCompat.getInsetsController(activity.window, activity.window.decorView).apply {
+                isAppearanceLightStatusBars = lightBackground
+                isAppearanceLightNavigationBars = lightBackground
+            }
+        }
         val navController = rememberNavController()
         val backStackEntry by navController.currentBackStackEntryAsState()
         val currentRoute = backStackEntry?.destination?.route ?: Routes.TUNER
@@ -281,6 +273,7 @@ private fun AcousticShell(
                 Scaffold(
                     modifier = Modifier.weight(1f),
                     containerColor = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     bottomBar = {
                         if (!windowLayout.isLargeScreen) {
                             NavigationBar {

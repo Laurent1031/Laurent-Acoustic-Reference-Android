@@ -1,5 +1,6 @@
 package com.laurent.acousticreference.feature.metronome
 
+import com.laurent.acousticreference.ui.components.LocalGlassStrength
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -369,7 +370,8 @@ private fun ControlRow(viewModel: MetronomeViewModel, state: MetronomeUiState, c
     ) {
         Surface(
             shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = LocalGlassStrength.current.tintAlpha),
+            contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.height(48.dp).glassFeedback(CircleShape)
                 .toggleable(state.settings.countIn, role = Role.Switch) { viewModel.toggleCountIn() },
         ) {
@@ -388,7 +390,8 @@ private fun ControlRow(viewModel: MetronomeViewModel, state: MetronomeUiState, c
         Spacer(Modifier.weight(1f))
         Surface(
             shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = LocalGlassStrength.current.tintAlpha),
+            contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .height(48.dp)
                 .glassFeedback(CircleShape)
@@ -939,7 +942,8 @@ private fun HoldRepeatButton(
     val currentAction by rememberUpdatedState(action)
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = LocalGlassStrength.current.tintAlpha),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = modifier
             .height(48.dp)
             .glassFeedback(RoundedCornerShape(12.dp))
@@ -1126,7 +1130,8 @@ private fun TileButton(
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = LocalGlassStrength.current.tintAlpha),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = modifier
             .heightIn(min = 48.dp)
             .glassFeedback(RoundedCornerShape(16.dp))
@@ -1153,7 +1158,8 @@ private fun WideMenuRow(
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = LocalGlassStrength.current.tintAlpha),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier
             .fillMaxWidth()
             .glassFeedback(RoundedCornerShape(14.dp))
